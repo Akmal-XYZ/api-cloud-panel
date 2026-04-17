@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Cloud Panel</title>
+
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: #0f172a;
+      color: white;
+    }
+
+    .container {
+      padding: 30px;
+    }
+
+    h1 {
+      margin-bottom: 20px;
+    }
+
+    /* FOLDER GRID */
+    .folders {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+      gap: 15px;
+    }
+
+    .card {
+      background: rgba(255,255,255,0.05);
+      border-radius: 12px;
+      padding: 15px;
+      cursor: pointer;
+      transition: 0.25s;
+    }
+
+    .card:hover {
+      background: rgba(255,255,255,0.1);
+      transform: translateY(-3px);
+    }
+
+    /* IMAGE GRID */
+    .images {
+      margin-top: 30px;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+      gap: 12px;
+    }
+
+    .images img {
+      width: 100%;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+
+    .images img:hover {
+      transform: scale(1.05);
+    }
+
+    /* OVERLAY */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.85);
+      display: none;
+      justify-content: center;
+      align-items: center;
+      flex-direction: column;
+      z-index: 100;
+    }
+
+    .overlay img {
+      max-width: 80%;
+      max-height: 70%;
+      border-radius: 12px;
+    }
+
+    .overlay .actions {
+      margin-top: 15px;
+      display: flex;
+      gap: 10px;
+    }
+
+    .audioBox {
+      margin-top: 15px;
+      width: 100%;
+      max-width: 520px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      align-items: stretch;
+    }
+
+    .audioBox .audioTarget {
+      font-size: 13px;
+      color: #c7d2fe;
+      word-break: break-word;
+    }
+
+    .audioBox input[type="file"] {
+      width: 100%;
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.18);
+      border-radius: 8px;
+      padding: 10px;
+      color: white;
+    }
+
+    .upload-audio {
+      background: #2563eb;
+      color: white;
+    }
+
+    .audioStatus {
+      font-size: 12px;
+      color: #93c5fd;
+      min-height: 16px;
+    }
+
+    .overlay button {
+      padding: 10px 18px;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: bold;
+    }
+
+    .delete {
+      background: #dc2626;
+      color: white;
+    }
+
+    .close {
+      background: #374151;
+      color: white;
+    }
+
+    /* Folder audio controls */
+    .delete-audio {
+      background: #ef4444;
+      color: white;
+    }
+
+    .folderSection {
+      margin-top: 14px;
+      padding: 14px;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 12px;
+      width: 100%;
+      max-width: 520px;
+    }
+
+    .folderSection h4 {
+      margin: 0 0 10px 0;
+      font-size: 14px;
+      color: #c7d2fe;
+    }
+
+    .narrationTitle {
+      font-size: 13px;
+      color: #c7d2fe;
+      word-break: break-word;
+      margin-bottom: 10px;
+    }
+
+    .narrationView {
+      white-space: pre-wrap;
+      word-break: break-word;
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 10px;
+      padding: 12px;
+      min-height: 120px;
+      color: #e5e7eb;
+    }
+
+    .narrationEdit textarea {
+      width: 100%;
+      min-height: 160px;
+      resize: vertical;
+      background: rgba(0,0,0,0.25);
+      border: 1px solid rgba(255,255,255,0.18);
+      border-radius: 10px;
+      padding: 12px;
+      color: white;
+    }
+
+    .narrationActions {
+      margin-top: 10px;
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .actionBtn {
+      padding: 10px 14px;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: bold;
+      color: white;
+      background: #2563eb;
+    }
+
+    .actionBtn.secondary {
+      background: #374151;
+    }
+
+    /* TOP BAR */
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 20px;
+    }
+
+    .back {
+      background: rgba(255,255,255,0.1);
+      border: none;
+      padding: 8px 15px;
+      border-radius: 8px;
+      cursor: pointer;
+      color: white;
+      display: none;
+    }
+
+    .back:hover {
+      background: rgba(255,255,255,0.2);
+    }
+
+  </style>
+</head>
+
+<body>
+
+<div class="container">
+
+  <div class="topbar">
+    <h1>📁 Cloud Panel</h1>
+    <button class="back" onclick="backToFolders()">← Back</button>
+  </div>
+
+  <div class="folders" id="folders"></div>
+  <div class="images" id="images"></div>
+  <div class="audioBox" id="folderAudio" style="display:none;">
+    <div class="folderSection">
+      <h4 id="folderAudioTarget">Audio: -</h4>
+      <audio id="folderAudioPlayer" controls style="display:none;"></audio>
+      <input id="folderAudioInput" type="file" accept="audio/mpeg,audio/mp3,audio/*" />
+      <div class="audioStatus" id="folderAudioStatus"></div>
+      <div class="narrationActions">
+        <button class="actionBtn" onclick="uploadFolderAudio()">Upload Audio</button>
+        <button class="actionBtn secondary delete-audio" onclick="deleteFolderAudio()">Delete Audio</button>
+      </div>
+    </div>
+
+    <div class="folderSection">
+      <div class="narrationTitle" id="folderNarrationTarget">Narasi: -</div>
+
+      <div class="narrationView" id="narrationView" style="display:none;"></div>
+
+      <div class="narrationEdit" id="narrationEdit" style="display:none;">
+        <textarea id="narrationInput" placeholder="Tulis narasi di sini..."></textarea>
+        <div class="narrationActions">
+          <button class="actionBtn" onclick="submitNarration()">Submit Narasi</button>
+          <button class="actionBtn secondary" onclick="cancelNarrationEdit()">Batal</button>
+        </div>
+      </div>
+
+      <div class="narrationActions">
+        <button class="actionBtn secondary" onclick="startNarrationEdit()">Edit / Isi Narasi</button>
+      </div>
+      <div class="audioStatus" id="narrationStatus"></div>
+    </div>
+  </div>
+
+</div>
+
+<!-- OVERLAY -->
+<div class="overlay" id="overlay">
+  <img id="preview">
+
+  <div class="actions">
+    <button class="delete" onclick="deleteImage()">Delete</button>
+    <button class="close" onclick="closeOverlay()">Close</button>
+  </div>
+</div>
+
+<script>
+let DATA = {};
+let AUDIO_BY_FOLDER = {};
+let NARRATION_BY_FOLDER = {};
+let CURRENT = null;
+let CURRENT_FOLDER = null;
+
+function sanitizeNarrationText(value) {
+  if (!value) return '';
+
+  // Saat mengetik: hanya hapus simbol, jangan ubah spasi user.
+  return value.replace(/[^\p{L}\p{N}\s]/gu, '');
+}
+
+function normalizeNarrationText(value) {
+  // Saat submit: rapikan spasi supaya output konsisten.
+  return sanitizeNarrationText(value)
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+// ======================
+// LOAD DATA
+// ======================
+fetch('/api/images')
+  .then(res => res.json())
+  .then(res => {
+    DATA = res.data; // ⬅️ sesuai backend baru
+
+    renderFolders();
+  });
+
+fetch('/api/audios')
+  .then(res => res.json())
+  .then(res => {
+    AUDIO_BY_FOLDER = res.data || {};
+
+    // Kalau user lagi di folder tertentu, sync player audio.
+    if (CURRENT_FOLDER) renderFolderAudio(CURRENT_FOLDER);
+  });
+
+fetch('/api/narrations')
+  .then(res => res.json())
+  .then(res => {
+    NARRATION_BY_FOLDER = res.data || {};
+
+    if (CURRENT_FOLDER) renderFolderNarration(CURRENT_FOLDER);
+  });
+
+// ======================
+// RENDER FOLDERS
+// ======================
+function renderFolders() {
+  const folderDiv = document.getElementById('folders');
+  const imgDiv = document.getElementById('images');
+
+  folderDiv.innerHTML = '';
+  imgDiv.innerHTML = '';
+
+  document.querySelector('.back').style.display = 'none';
+
+  const folderAudio = document.getElementById('folderAudio');
+  if (folderAudio) folderAudio.style.display = 'none';
+  CURRENT_FOLDER = null;
+
+  Object.keys(DATA).forEach(folder => {
+    const el = document.createElement('div');
+    el.className = 'card';
+
+    el.innerHTML = `
+      <h3>${folder}</h3>
+      <p>${DATA[folder].length} gambar</p>
+    `;
+
+    el.onclick = () => showImages(folder);
+
+    folderDiv.appendChild(el);
+  });
+}
+
+// ======================
+// SHOW IMAGES
+// ======================
+function showImages(folder) {
+  const folderDiv = document.getElementById('folders');
+  const imgDiv = document.getElementById('images');
+
+  folderDiv.innerHTML = '';
+  imgDiv.innerHTML = '';
+
+  document.querySelector('.back').style.display = 'block';
+
+  DATA[folder].forEach(img => {
+    const image = document.createElement('img');
+    image.src = img.url;
+
+    image.onclick = () => openOverlay(img);
+
+    imgDiv.appendChild(image);
+  });
+
+  CURRENT_FOLDER = folder;
+  renderFolderAudio(folder);
+  renderFolderNarration(folder);
+}
+
+// ======================
+// BACK
+// ======================
+function backToFolders() {
+  renderFolders();
+}
+
+// ======================
+// OVERLAY
+// ======================
+function openOverlay(img) {
+  CURRENT = img;
+
+  document.getElementById('overlay').style.display = 'flex';
+  document.getElementById('preview').src = img.url;
+}
+
+function closeOverlay() {
+  document.getElementById('overlay').style.display = 'none';
+}
+
+// Render audio player + upload control di halaman folder.
+// public_id audio = nama folder (mis. folder "halo" => "halo.mp3").
+function renderFolderAudio(folder) {
+  const folderAudio = document.getElementById('folderAudio');
+  const folderAudioTarget = document.getElementById('folderAudioTarget');
+  const folderAudioPlayer = document.getElementById('folderAudioPlayer');
+  const folderAudioInput = document.getElementById('folderAudioInput');
+  const folderAudioStatus = document.getElementById('folderAudioStatus');
+
+  if (!folderAudio || !folderAudioTarget || !folderAudioPlayer) return;
+
+  folderAudio.style.display = 'block';
+  folderAudioTarget.textContent = `Audio target: ${folder}.mp3`;
+
+  // Reset UI
+  if (folderAudioInput) folderAudioInput.value = '';
+  folderAudioStatus.textContent = '';
+
+  const audio = AUDIO_BY_FOLDER[folder];
+  if (!audio || !audio.url) {
+    folderAudioPlayer.style.display = 'none';
+    folderAudioPlayer.src = '';
+    return;
+  }
+
+  folderAudioPlayer.src = audio.url;
+  folderAudioPlayer.style.display = 'block';
+  folderAudioStatus.textContent = 'Audio ditemukan.';
+}
+
+// ======================
+// DELETE AUDIO (di level folder)
+// ======================
+async function deleteFolderAudio() {
+  if (!CURRENT_FOLDER) return;
+
+  if (!confirm(`Hapus audio ${CURRENT_FOLDER}.mp3 ?`)) return;
+
+  const audioStatus = document.getElementById('folderAudioStatus');
+  audioStatus.textContent = 'Menghapus audio...';
+
+  try {
+    const res = await fetch('/api/delete-audio', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ public_id: CURRENT_FOLDER }),
+    });
+
+    const data = await res.json();
+    if (!data.success && !data.result) {
+      throw new Error(data.error || 'Gagal delete audio');
+    }
+
+    AUDIO_BY_FOLDER[CURRENT_FOLDER] = null;
+    renderFolderAudio(CURRENT_FOLDER);
+    audioStatus.textContent = 'Audio dihapus.';
+  } catch (err) {
+    console.error(err);
+    audioStatus.textContent = '';
+    alert('Gagal hapus audio.');
+  }
+}
+
+// ======================
+// RENDER NARRATION (TXT) di level folder
+// ======================
+function renderFolderNarration(folder) {
+  const folderNarrationTarget = document.getElementById('folderNarrationTarget');
+  const narrationView = document.getElementById('narrationView');
+  const narrationEdit = document.getElementById('narrationEdit');
+  const narrationInput = document.getElementById('narrationInput');
+  const narrationStatus = document.getElementById('narrationStatus');
+
+  if (!folderNarrationTarget || !narrationView || !narrationEdit || !narrationInput) return;
+
+  folderNarrationTarget.textContent = `Narasi: ${folder}.txt`;
+
+  const item = NARRATION_BY_FOLDER[folder];
+  const text = item && typeof item.text === 'string'
+    ? sanitizeNarrationText(item.text)
+    : '';
+
+  // Default mode: VIEW (keluar dari mode edit)
+  narrationEdit.style.display = 'none';
+  narrationView.style.display = 'block';
+
+  narrationInput.value = text;
+  narrationView.textContent = text ? text : '(Belum ada narasi)';
+
+  narrationStatus.textContent = '';
+}
+
+function startNarrationEdit() {
+  if (!CURRENT_FOLDER) return;
+
+  const narrationEdit = document.getElementById('narrationEdit');
+  const narrationView = document.getElementById('narrationView');
+  const narrationInput = document.getElementById('narrationInput');
+  const narrationStatus = document.getElementById('narrationStatus');
+
+  const item = NARRATION_BY_FOLDER[CURRENT_FOLDER];
+  const text = item && typeof item.text === 'string' ? item.text : '';
+
+  narrationView.style.display = 'none';
+  narrationEdit.style.display = 'block';
+  narrationInput.value = sanitizeNarrationText(text);
+  narrationStatus.textContent = '';
+}
+
+function cancelNarrationEdit() {
+  if (!CURRENT_FOLDER) return;
+  renderFolderNarration(CURRENT_FOLDER);
+}
+
+// Upload narasi => Cloudinary: folder.txt
+async function submitNarration() {
+  if (!CURRENT_FOLDER) return;
+
+  const narrationInput = document.getElementById('narrationInput');
+  const narrationStatus = document.getElementById('narrationStatus');
+
+  const text = normalizeNarrationText(narrationInput.value || '');
+  narrationInput.value = text;
+
+  narrationStatus.textContent = 'Uploading narasi...';
+
+  try {
+    const res = await fetch('/api/upload-narration', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ public_id: CURRENT_FOLDER, text }),
+    });
+
+    const data = await res.json();
+    if (!data.success) throw new Error(data.error || 'Gagal upload narasi');
+
+    NARRATION_BY_FOLDER[CURRENT_FOLDER] = { text };
+    narrationStatus.textContent = 'Narasi tersimpan.';
+    renderFolderNarration(CURRENT_FOLDER); // keluar mode edit
+  } catch (err) {
+    console.error(err);
+    narrationStatus.textContent = '';
+    alert('Gagal upload narasi.');
+  }
+}
+
+const narrationInputEl = document.getElementById('narrationInput');
+if (narrationInputEl) {
+  narrationInputEl.addEventListener('input', () => {
+    const cursorStart = narrationInputEl.selectionStart;
+    const raw = narrationInputEl.value || '';
+    const clean = sanitizeNarrationText(raw);
+
+    if (raw !== clean) {
+      narrationInputEl.value = clean;
+      const nextPos = Math.min(cursorStart || clean.length, clean.length);
+      narrationInputEl.setSelectionRange(nextPos, nextPos);
+    }
+  });
+}
+
+// ======================
+// DELETE
+// ======================
+async function deleteImage() {
+  if (!CURRENT) return;
+
+  if (!confirm("Hapus gambar ini?")) return;
+
+  await fetch('/api/delete', {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ public_id: CURRENT.name })
+  });
+
+  location.reload();
+}
+
+// ======================
+// UPLOAD AUDIO (di level folder)
+// ======================
+async function uploadFolderAudio() {
+  if (!CURRENT_FOLDER) return;
+
+  const audioInput = document.getElementById('folderAudioInput');
+  const audioStatus = document.getElementById('folderAudioStatus');
+  const audioPreview = document.getElementById('folderAudioPlayer');
+
+  const file = audioInput.files && audioInput.files[0];
+  if (!file) {
+    alert('Pilih file audio (mp3) dulu.');
+    return;
+  }
+
+  audioStatus.textContent = 'Uploading...';
+
+  const formData = new FormData();
+  formData.append('audio', file);
+  // public_id audio = nama folder (mis. "halo" => "halo.mp3")
+  formData.append('public_id', CURRENT_FOLDER);
+
+  try {
+    const res = await fetch('/api/upload-audio', {
+      method: 'POST',
+      body: formData,
+    });
+
+    const data = await res.json();
+
+    if (!data.success) {
+      throw new Error(data.error || 'Upload gagal');
+    }
+
+    audioPreview.src = data.result.secure_url;
+    audioPreview.style.display = 'block';
+    audioStatus.textContent = 'Upload sukses.';
+
+    // Update cache biar kalau buka folder lagi, langsung kebaca.
+    AUDIO_BY_FOLDER[CURRENT_FOLDER] = { url: data.result.secure_url };
+  } catch (err) {
+    console.error(err);
+    audioStatus.textContent = '';
+    alert('Gagal upload audio.');
+  }
+}
+</script>
+
+</body>
+</html>

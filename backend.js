@@ -1,0 +1,338 @@
+const express = require('express');
+const cors = require('cors');
+const cloudinary = require('./config');
+const multer = require('multer');
+
+const app = express();
+
+// =====================
+// MIDDLEWARE
+// =====================
+app.use(cors());
+app.use(express.json({ limit: '10mb' }));
+
+// Multer khusus untuk upload audio multipart/form-data.
+// Kita pakai memory storage supaya langsung bisa dilempar ke Cloudinary.
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: 50 * 1024 * 1024, // 50MB per file (sesuaikan kalau perlu)
+  },
+});
+
+// =====================
+// ROOT
+// =====================
+app.get('/', (req, res) => {
+  res.send("API jalan 🔥");
+});
+
+// =====================
+// GET IMAGES (GROUPING)
+// =====================
+app.get('/api/images', async (req, res) => {
+  try {
+    const result = await cloudinary.search
+      .expression('resource_type:image')
+      .sort_by('public_id', 'desc')
+      .max_results(100)
+      .execute();
+
+    const grouped = {};
+
+    result.resources.forEach(file => {
+      const base = file.public_id.split('-')[0];
+
+      if (!grouped[base]) grouped[base] = [];
+
+      grouped[base].push({
+        url: file.secure_url,
+        name: file.public_id
+      });
+    });
+
+    res.json({
+      success: true,
+      data: grouped
+    });
+
+  } catch (err) {
+    console.error("GET ERROR:", err);
+    res.status(500).json({
+      success: false,
+      error: "Gagal ambil gambar"
+    });
+  }
+});
+
+// =====================
+// DELETE IMAGE
+// =====================
+app.delete('/api/delete', async (req, res) => {
+  try {
+    const { public_id } = req.body;
+
+    if (!public_id) {
+      return res.status(400).json({
+        success: false,
+        error: "public_id wajib"
+      });
+    }
+
+    const result = await cloudinary.uploader.destroy(public_id);
+
+    res.json({
+      success: true,
+      result
+    });
+
+  } catch (err) {
+    console.error("DELETE ERROR:", err);
+    res.status(500).json({
+      success: false,
+      error: "Gagal delete"
+    });
+  }
+});
+
+// =====================
+// POST UPLOAD AUDIO (MP3)
+// =====================
+// Tujuan: kalau upload dari panel gambar `halo-1.jpg` (CURRENT.name = "halo-1"),
+// maka audio akan ditulis ke Cloudinary sebagai `halo-1.mp3` (public_id: "halo-1").
+app.post('/api/upload-audio', upload.single('audio'), async (req, res) => {
+  try {
+    const { public_id } = req.body;
+    const file = req.file;
+
+    if (!public_id) {
+      return res.status(400).json({ success: false, error: 'public_id wajib' });
+    }
+
+    if (!file) {
+      return res.status(400).json({ success: false, error: 'file audio wajib' });
+    }
+
+    const stream = cloudinary.uploader.upload_stream(
+      {
+        resource_type: 'video', // untuk audio mp3
+        public_id: String(public_id),
+        overwrite: true,
+        format: 'mp3', // biar outputnya sesuai requirement: *.mp3
+      },
+      (err, result) => {
+        if (err) {
+          console.error('UPLOAD AUDIO ERROR:', err);
+          return res.status(500).json({ success: false, error: 'Gagal upload audio' });
+        }
+
+        return res.json({
+          success: true,
+          result: {
+            public_id: result.public_id,
+            secure_url: result.secure_url,
+          },
+        });
+      }
+    );
+
+    stream.end(file.buffer);
+  } catch (err) {
+    console.error('UPLOAD AUDIO ROUTE ERROR:', err);
+    res.status(500).json({ success: false, error: 'Gagal upload audio' });
+  }
+});
+
+// =====================
+// GET AUDIOS (GROUPING)
+// =====================
+// Tujuan: supaya web bisa ngeview audio yang sudah ada
+// tanpa harus buka Cloudinary lagi.
+app.get('/api/audios', async (req, res) => {
+  try {
+    const result = await cloudinary.search
+      .expression('resource_type:video')
+      .sort_by('created_at', 'desc')
+      .max_results(300)
+      .execute();
+
+    const grouped = {};
+
+    result.resources.forEach(file => {
+      const publicId = String(file.public_id);
+
+      // Filter MP3 secara robust (karena kadang `format` tidak selalu ada).
+      const format = (file.format || '').toLowerCase();
+      const secureUrl = String(file.secure_url || '');
+      const isMp3 = format === 'mp3' || /\.mp3(\?|#|$)/i.test(secureUrl);
+      if (!isMp3) return;
+
+      // Kita cuma butuh 1 audio per folder (public_id audio = folder).
+      // Karena sort_by(created_at desc), entri pertama yang masuk = yang terbaru.
+      if (!grouped[publicId]) {
+        grouped[publicId] = {
+          url: file.secure_url,
+          public_id: file.public_id,
+        };
+      }
+    });
+
+    res.json({
+      success: true,
+      data: grouped,
+    });
+  } catch (err) {
+    console.error('GET AUDIOS ERROR:', err);
+    res.status(500).json({
+      success: false,
+      error: 'Gagal ambil audio',
+    });
+  }
+});
+
+// =====================
+// DELETE AUDIO (MP3)
+// =====================
+app.delete('/api/delete-audio', async (req, res) => {
+  try {
+    const { public_id } = req.body;
+
+    if (!public_id) {
+      return res.status(400).json({
+        success: false,
+        error: 'public_id wajib',
+      });
+    }
+
+    const result = await cloudinary.uploader.destroy(String(public_id), {
+      resource_type: 'video',
+    });
+
+    res.json({
+      success: true,
+      result,
+    });
+  } catch (err) {
+    console.error('DELETE AUDIO ERROR:', err);
+    res.status(500).json({
+      success: false,
+      error: 'Gagal delete audio',
+    });
+  }
+});
+
+// =====================
+// UPLOAD NARRATION (TXT)
+// =====================
+app.post('/api/upload-narration', async (req, res) => {
+  try {
+    const { public_id, text } = req.body || {};
+
+    if (!public_id) {
+      return res.status(400).json({ success: false, error: 'public_id wajib' });
+    }
+
+    if (typeof text !== 'string') {
+      return res.status(400).json({ success: false, error: 'text wajib (string)' });
+    }
+
+    const stream = cloudinary.uploader.upload_stream(
+      {
+        resource_type: 'raw',
+        public_id: String(public_id), // => public_id.txt
+        overwrite: true,
+        format: 'txt',
+      },
+      (err, result) => {
+        if (err) {
+          console.error('UPLOAD NARRATION ERROR:', err);
+          return res.status(500).json({ success: false, error: 'Gagal upload narasi' });
+        }
+
+        res.json({
+          success: true,
+          result: {
+            public_id: result.public_id,
+            secure_url: result.secure_url,
+          },
+        });
+      }
+    );
+
+    stream.end(Buffer.from(text, 'utf8'));
+  } catch (err) {
+    console.error('UPLOAD NARRATION ROUTE ERROR:', err);
+    res.status(500).json({ success: false, error: 'Gagal upload narasi' });
+  }
+});
+
+// =====================
+// GET NARRATIONS (TXT)
+// =====================
+app.get('/api/narrations', async (req, res) => {
+  try {
+    const result = await cloudinary.search
+      .expression('resource_type:raw')
+      .sort_by('created_at', 'desc')
+      .max_results(300)
+      .execute();
+
+    // map: public_id (folder) => { text, url }
+    const grouped = {};
+
+    for (const file of result.resources) {
+      const publicId = String(file.public_id);
+      if (!publicId) continue;
+
+      // Ambil yang txt aja. `format` kadang tidak ada, jadi pakai fallback regex dari secure_url.
+      const format = (file.format || '').toLowerCase();
+      const secureUrl = String(file.secure_url || '');
+      const isTxt = format === 'txt' || /\.txt(\?|#|$)/i.test(secureUrl);
+      if (!isTxt) continue;
+
+      // Karena sorted desc, entri pertama = yang terbaru.
+      if (grouped[publicId]) continue;
+
+      let text = '';
+      try {
+        // Download raw text dari secure_url biar klient gak kena CORS.
+        const r = await fetch(secureUrl);
+        text = await r.text();
+      } catch (e) {
+        // Kalau gagal download, tetap kirim url-nya.
+        text = '';
+      }
+
+      grouped[publicId] = {
+        text,
+        url: secureUrl,
+      };
+    }
+
+    res.json({
+      success: true,
+      data: grouped,
+    });
+  } catch (err) {
+    console.error('GET NARRATIONS ERROR:', err);
+    res.status(500).json({
+      success: false,
+      error: 'Gagal ambil narasi',
+    });
+  }
+});
+
+// =====================
+// SERVER
+// =====================
+const PORT = 3000;
+
+app.use(express.static(__dirname));
+
+if (require.main === module) {
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Server jalan di http://localhost:${PORT}`);
+  });
+}
+
+module.exports = app;
