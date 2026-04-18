@@ -323,6 +323,105 @@ app.get('/api/narrations', async (req, res) => {
 });
 
 // =====================
+// UPLOAD CAPTION (MD)
+// =====================
+app.post('/api/upload-caption', async (req, res) => {
+  try {
+    const { public_id, text } = req.body || {};
+
+    if (!public_id) {
+      return res.status(400).json({ success: false, error: 'public_id wajib' });
+    }
+
+    if (typeof text !== 'string') {
+      return res.status(400).json({ success: false, error: 'text wajib (string)' });
+    }
+
+    const stream = cloudinary.uploader.upload_stream(
+      {
+        resource_type: 'raw',
+        public_id: String(public_id), // => public_id.md
+        overwrite: true,
+        format: 'md',
+      },
+      (err, result) => {
+        if (err) {
+          console.error('UPLOAD CAPTION ERROR:', err);
+          return res.status(500).json({ success: false, error: 'Gagal upload caption' });
+        }
+
+        res.json({
+          success: true,
+          result: {
+            public_id: result.public_id,
+            secure_url: result.secure_url,
+          },
+        });
+      }
+    );
+
+    stream.end(Buffer.from(text, 'utf8'));
+  } catch (err) {
+    console.error('UPLOAD CAPTION ROUTE ERROR:', err);
+    res.status(500).json({ success: false, error: 'Gagal upload caption' });
+  }
+});
+
+// =====================
+// GET CAPTIONS (MD)
+// =====================
+app.get('/api/captions', async (req, res) => {
+  try {
+    const result = await cloudinary.search
+      .expression('resource_type:raw')
+      .sort_by('created_at', 'desc')
+      .max_results(300)
+      .execute();
+
+    // map: public_id (folder) => { text, url }
+    const grouped = {};
+
+    for (const file of result.resources) {
+      const publicId = String(file.public_id);
+      if (!publicId) continue;
+
+      // Ambil yang md aja. `format` kadang tidak ada, jadi pakai fallback regex dari secure_url.
+      const format = (file.format || '').toLowerCase();
+      const secureUrl = String(file.secure_url || '');
+      const isMd = format === 'md' || /\.md(\?|#|$)/i.test(secureUrl);
+      if (!isMd) continue;
+
+      // Karena sorted desc, entri pertama = yang terbaru.
+      if (grouped[publicId]) continue;
+
+      let text = '';
+      try {
+        const r = await fetch(secureUrl);
+        text = await r.text();
+      } catch (e) {
+        text = '';
+      }
+
+      grouped[publicId] = {
+        text,
+        url: secureUrl,
+      };
+    }
+
+    res.json({
+      success: true,
+      data: grouped,
+    });
+  } catch (err) {
+    console.error('GET CAPTIONS ERROR:', err);
+    res.status(500).json({
+      success: false,
+      error: 'Gagal ambil caption',
+    });
+  }
+});
+
+// =====================
 // SERVER
 // =====================
 const PORT = 3000;

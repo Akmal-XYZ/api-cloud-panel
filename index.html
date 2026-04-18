@@ -274,6 +274,25 @@
       </div>
       <div class="audioStatus" id="narrationStatus"></div>
     </div>
+
+    <div class="folderSection">
+      <div class="narrationTitle" id="folderCaptionTarget">Caption: -</div>
+
+      <div class="narrationView" id="captionView" style="display:none;"></div>
+
+      <div class="narrationEdit" id="captionEdit" style="display:none;">
+        <textarea id="captionInput" placeholder="Tulis caption markdown di sini..."></textarea>
+        <div class="narrationActions">
+          <button class="actionBtn" onclick="submitCaption()">Submit Caption</button>
+          <button class="actionBtn secondary" onclick="cancelCaptionEdit()">Batal</button>
+        </div>
+      </div>
+
+      <div class="narrationActions">
+        <button class="actionBtn secondary" onclick="startCaptionEdit()">Edit / Isi Caption</button>
+      </div>
+      <div class="audioStatus" id="captionStatus"></div>
+    </div>
   </div>
 
 </div>
@@ -292,6 +311,7 @@
 let DATA = {};
 let AUDIO_BY_FOLDER = {};
 let NARRATION_BY_FOLDER = {};
+let CAPTION_BY_FOLDER = {};
 let CURRENT = null;
 let CURRENT_FOLDER = null;
 
@@ -335,6 +355,14 @@ fetch('/api/narrations')
     NARRATION_BY_FOLDER = res.data || {};
 
     if (CURRENT_FOLDER) renderFolderNarration(CURRENT_FOLDER);
+  });
+
+fetch('/api/captions')
+  .then(res => res.json())
+  .then(res => {
+    CAPTION_BY_FOLDER = res.data || {};
+
+    if (CURRENT_FOLDER) renderFolderCaption(CURRENT_FOLDER);
   });
 
 // ======================
@@ -392,6 +420,7 @@ function showImages(folder) {
   CURRENT_FOLDER = folder;
   renderFolderAudio(folder);
   renderFolderNarration(folder);
+  renderFolderCaption(folder);
 }
 
 // ======================
@@ -507,6 +536,30 @@ function renderFolderNarration(folder) {
   narrationStatus.textContent = '';
 }
 
+function renderFolderCaption(folder) {
+  const folderCaptionTarget = document.getElementById('folderCaptionTarget');
+  const captionView = document.getElementById('captionView');
+  const captionEdit = document.getElementById('captionEdit');
+  const captionInput = document.getElementById('captionInput');
+  const captionStatus = document.getElementById('captionStatus');
+
+  if (!folderCaptionTarget || !captionView || !captionEdit || !captionInput) return;
+
+  folderCaptionTarget.textContent = `Caption: ${folder}.md`;
+
+  const item = CAPTION_BY_FOLDER[folder];
+  const text = item && typeof item.text === 'string' ? item.text : '';
+
+  // Default mode: VIEW (keluar dari mode edit)
+  captionEdit.style.display = 'none';
+  captionView.style.display = 'block';
+
+  captionInput.value = text;
+  captionView.textContent = text ? text : '(Belum ada caption)';
+
+  captionStatus.textContent = '';
+}
+
 function startNarrationEdit() {
   if (!CURRENT_FOLDER) return;
 
@@ -527,6 +580,28 @@ function startNarrationEdit() {
 function cancelNarrationEdit() {
   if (!CURRENT_FOLDER) return;
   renderFolderNarration(CURRENT_FOLDER);
+}
+
+function startCaptionEdit() {
+  if (!CURRENT_FOLDER) return;
+
+  const captionEdit = document.getElementById('captionEdit');
+  const captionView = document.getElementById('captionView');
+  const captionInput = document.getElementById('captionInput');
+  const captionStatus = document.getElementById('captionStatus');
+
+  const item = CAPTION_BY_FOLDER[CURRENT_FOLDER];
+  const text = item && typeof item.text === 'string' ? item.text : '';
+
+  captionView.style.display = 'none';
+  captionEdit.style.display = 'block';
+  captionInput.value = text;
+  captionStatus.textContent = '';
+}
+
+function cancelCaptionEdit() {
+  if (!CURRENT_FOLDER) return;
+  renderFolderCaption(CURRENT_FOLDER);
 }
 
 // Upload narasi => Cloudinary: folder.txt
@@ -558,6 +633,38 @@ async function submitNarration() {
     console.error(err);
     narrationStatus.textContent = '';
     alert('Gagal upload narasi.');
+  }
+}
+
+// Upload caption => Cloudinary: folder.md
+async function submitCaption() {
+  if (!CURRENT_FOLDER) return;
+
+  const captionInput = document.getElementById('captionInput');
+  const captionStatus = document.getElementById('captionStatus');
+
+  const text = (captionInput.value || '').trim();
+  captionInput.value = text;
+
+  captionStatus.textContent = 'Uploading caption...';
+
+  try {
+    const res = await fetch('/api/upload-caption', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ public_id: CURRENT_FOLDER, text }),
+    });
+
+    const data = await res.json();
+    if (!data.success) throw new Error(data.error || 'Gagal upload caption');
+
+    CAPTION_BY_FOLDER[CURRENT_FOLDER] = { text };
+    captionStatus.textContent = 'Caption tersimpan.';
+    renderFolderCaption(CURRENT_FOLDER); // keluar mode edit
+  } catch (err) {
+    console.error(err);
+    captionStatus.textContent = '';
+    alert('Gagal upload caption.');
   }
 }
 
