@@ -240,6 +240,113 @@ app.get('/api/videos', async (req, res) => {
 });
 
 // =====================
+// DELETE PROJECT (SEMUA RESOURCE FOLDER DI CLOUDINARY)
+// =====================
+app.delete('/api/delete-project', async (req, res) => {
+  try {
+    const folder = String((req.body && req.body.folder) || '').trim();
+
+    if (!folder) {
+      return res.status(400).json({
+        success: false,
+        error: 'folder wajib',
+      });
+    }
+
+    const [imageResult, videoResult, rawResult] = await Promise.all([
+      cloudinary.search
+        .expression('resource_type:image')
+        .sort_by('created_at', 'desc')
+        .max_results(500)
+        .execute(),
+      cloudinary.search
+        .expression('resource_type:video')
+        .sort_by('created_at', 'desc')
+        .max_results(500)
+        .execute(),
+      cloudinary.search
+        .expression('resource_type:raw')
+        .sort_by('created_at', 'desc')
+        .max_results(500)
+        .execute(),
+    ]);
+
+    const targets = [];
+    const seen = new Set();
+
+    const addTarget = (publicId, resourceType) => {
+      if (!publicId) return;
+      const key = `${resourceType}:${publicId}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      targets.push({ public_id: publicId, resource_type: resourceType });
+    };
+
+    (imageResult.resources || []).forEach((file) => {
+      const publicId = String(file.public_id || '');
+      if (publicId.split('-')[0] === folder) addTarget(publicId, 'image');
+    });
+
+    (videoResult.resources || []).forEach((file) => {
+      const publicId = String(file.public_id || '');
+      if (publicId.split('-')[0] === folder) addTarget(publicId, 'video');
+    });
+
+    (rawResult.resources || []).forEach((file) => {
+      const publicId = String(file.public_id || '');
+      const base = publicId.replace(/\.(txt|md)$/i, '');
+      if (publicId === folder || base === folder) addTarget(publicId, 'raw');
+    });
+
+    if (!targets.length) {
+      return res.json({
+        success: true,
+        deleted: 0,
+        failed: [],
+        total: 0,
+        message: 'Tidak ada resource di Cloudinary untuk project ini.',
+      });
+    }
+
+    const deleted = [];
+    const failed = [];
+
+    for (const target of targets) {
+      try {
+        const result = await cloudinary.uploader.destroy(target.public_id, {
+          resource_type: target.resource_type,
+          invalidate: true,
+        });
+
+        if (result && (result.result === 'ok' || result.result === 'not found')) {
+          deleted.push(target);
+        } else {
+          failed.push({ ...target, result: result && result.result });
+        }
+      } catch (err) {
+        failed.push({
+          ...target,
+          error: err && err.message ? err.message : 'gagal',
+        });
+      }
+    }
+
+    return res.json({
+      success: failed.length === 0,
+      deleted: deleted.length,
+      failed,
+      total: targets.length,
+    });
+  } catch (err) {
+    console.error('DELETE PROJECT ERROR:', err);
+    res.status(500).json({
+      success: false,
+      error: 'Gagal hapus project',
+    });
+  }
+});
+
+// =====================
 // DELETE AUDIO (MP3)
 // =====================
 app.delete('/api/delete-audio', async (req, res) => {

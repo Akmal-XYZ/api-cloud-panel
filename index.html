@@ -385,6 +385,80 @@
       line-height: 1.4;
     }
 
+    .folder-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .folderAction {
+      min-height: 42px;
+      padding: 10px 14px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      background: rgba(255, 255, 255, 0.07);
+      color: var(--text);
+      font-weight: 700;
+      font-size: 13px;
+      line-height: 1.1;
+      cursor: pointer;
+      transition: background 0.2s, border-color 0.2s, filter 0.2s, transform 0.2s;
+    }
+
+    .folderAction:hover {
+      background: rgba(255, 255, 255, 0.13);
+    }
+
+    .folderAction:active {
+      transform: scale(0.97);
+    }
+
+    .folderAction:disabled {
+      opacity: 0.55;
+      cursor: wait;
+      transform: none;
+    }
+
+    .folderAction .icon {
+      font-size: 14px;
+      line-height: 1;
+    }
+
+    .folderAction.download {
+      background: var(--blue);
+      border-color: transparent;
+      color: #fff;
+    }
+
+    .folderAction.download:hover {
+      background: var(--blue);
+      filter: brightness(1.12);
+    }
+
+    .folderAction.danger {
+      background: rgba(239, 68, 68, 0.12);
+      border-color: rgba(239, 68, 68, 0.42);
+      color: #fca5a5;
+    }
+
+    .folderAction.danger:hover {
+      background: rgba(239, 68, 68, 0.22);
+      border-color: rgba(239, 68, 68, 0.65);
+    }
+
+    .folder-status {
+      min-height: 17px;
+      margin: -6px 0 12px;
+      color: #93c5fd;
+      font-size: 12px;
+      line-height: 1.4;
+      word-break: break-word;
+    }
+
     /* ================= IMAGE GRID ================= */
     .images {
       display: grid;
@@ -719,6 +793,17 @@
         font-size: 13px;
       }
 
+      .folder-actions {
+        width: 100%;
+      }
+
+      .folderAction {
+        flex: 1 1 140px;
+        min-height: 40px;
+        padding: 9px 12px;
+        font-size: 12.5px;
+      }
+
       .folders {
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 10px;
@@ -811,7 +896,18 @@
           <h2 id="folderTitle">-</h2>
           <div class="folder-meta" id="folderMeta"></div>
         </div>
+        <div class="folder-actions">
+          <button class="folderAction download" id="downloadFolderBtn" type="button" onclick="downloadFolder()">
+            <span class="icon" aria-hidden="true">⬇</span>
+            <span>Unduh Folder</span>
+          </button>
+          <button class="folderAction danger" id="deleteProjectBtn" type="button" onclick="deleteProject()">
+            <span class="icon" aria-hidden="true">🗑</span>
+            <span>Hapus Project</span>
+          </button>
+        </div>
       </div>
+      <div class="folder-status" id="folderStatus" role="status" aria-live="polite"></div>
 
       <div class="images" id="images"></div>
 
@@ -883,6 +979,7 @@
   </div>
 </div>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script>
 let DATA = {};
 let VIDEO_BY_FOLDER = {};
@@ -893,6 +990,8 @@ let CURRENT = null;
 let CURRENT_FOLDER = null;
 let IMAGES_LOADED = false;
 let IMAGES_ERROR = null;
+let DOWNLOADING = false;
+let DELETING_PROJECT = false;
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
@@ -1228,7 +1327,212 @@ function showImages(folder) {
   renderFolderNarration(folder);
   renderFolderCaption(folder);
 
+  const folderStatus = document.getElementById('folderStatus');
+  if (folderStatus) folderStatus.textContent = '';
+  const downloadBtn = document.getElementById('downloadFolderBtn');
+  if (downloadBtn) downloadBtn.disabled = false;
+  const deleteBtn = document.getElementById('deleteProjectBtn');
+  if (deleteBtn) deleteBtn.disabled = false;
+
   window.scrollTo({ top: 0, behavior: 'auto' });
+}
+
+// ======================
+// DOWNLOAD PROJECT (ZIP / FOLDER)
+// ======================
+function sanitizeFileName(name, fallback) {
+  const cleaned = String(name == null ? '' : name)
+    .split('/').pop()
+    .replace(/[\\/:*?"<>|]+/g, '_')
+    .replace(/\s+/g, ' ')
+    .replace(/^\.+/, '')
+    .trim();
+  return cleaned || fallback;
+}
+
+function extFromUrl(url) {
+  try {
+    const path = new URL(url, window.location.href).pathname;
+    const match = path.match(/\.([a-z0-9]{1,6})$/i);
+    return match ? match[1].toLowerCase() : '';
+  } catch (e) {
+    return '';
+  }
+}
+
+function ensureExtension(name, ext, fallback) {
+  const safe = sanitizeFileName(name, fallback);
+  if (/\.[a-z0-9]{1,6}$/i.test(safe)) return safe;
+  return ext ? `${safe}.${ext}` : safe;
+}
+
+async function downloadFolder() {
+  if (!CURRENT_FOLDER || DOWNLOADING) return;
+
+  if (typeof JSZip === 'undefined') {
+    alert('Library download belum termuat. Cek koneksi lalu refresh halaman.');
+    return;
+  }
+
+  const folder = CURRENT_FOLDER;
+  const status = document.getElementById('folderStatus');
+  const btn = document.getElementById('downloadFolderBtn');
+  const images = DATA[folder] || [];
+  const videos = VIDEO_BY_FOLDER[folder] || [];
+  const audio = AUDIO_BY_FOLDER[folder];
+  const narration = NARRATION_BY_FOLDER[folder];
+  const caption = CAPTION_BY_FOLDER[folder];
+
+  const files = [];
+  const usedNames = new Map();
+
+  const addFile = (name, url) => {
+    let safeName = name;
+    const key = safeName.toLowerCase();
+    if (usedNames.has(key)) {
+      const count = usedNames.get(key) + 1;
+      usedNames.set(key, count);
+      const dot = safeName.lastIndexOf('.');
+      safeName = dot > 0
+        ? `${safeName.slice(0, dot)}-${count}${safeName.slice(dot)}`
+        : `${safeName}-${count}`;
+    } else {
+      usedNames.set(key, 0);
+    }
+    files.push({ name: safeName, url });
+  };
+
+  images.forEach((img, index) => {
+    if (!img || !img.url) return;
+    const ext = extFromUrl(img.url) || 'jpg';
+    addFile(ensureExtension(img.name || `${folder}-${index + 1}`, ext, `foto-${index + 1}.${ext}`), img.url);
+  });
+
+  videos.forEach((vid, index) => {
+    if (!vid || !vid.url) return;
+    const ext = vid.format || extFromUrl(vid.url) || 'mp4';
+    addFile(ensureExtension(vid.name || `${folder}-video-${index + 1}`, ext, `video-${index + 1}.${ext}`), vid.url);
+  });
+
+  if (audio && audio.url) {
+    addFile(`${sanitizeFileName(folder, 'project')}.mp3`, audio.url);
+  }
+
+  const hasNarration = Boolean(narration && typeof narration.text === 'string' && narration.text.length);
+  const hasCaption = Boolean(caption && typeof caption.text === 'string' && caption.text.length);
+
+  if (!files.length && !hasNarration && !hasCaption) {
+    alert('Tidak ada file untuk diunduh di project ini.');
+    return;
+  }
+
+  DOWNLOADING = true;
+  if (btn) btn.disabled = true;
+  if (status) status.textContent = 'Menyiapkan folder...';
+
+  try {
+    const zip = new JSZip();
+    const folderName = sanitizeFileName(folder, 'project');
+    const root = zip.folder(folderName);
+
+    for (let i = 0; i < files.length; i++) {
+      const item = files[i];
+      if (status) status.textContent = `Mengunduh ${i + 1}/${files.length}: ${item.name}`;
+
+      const res = await fetch(item.url);
+      if (!res.ok) throw new Error(`Gagal ambil ${item.name} (${res.status})`);
+      const blob = await res.blob();
+      root.file(item.name, blob);
+    }
+
+    if (hasNarration) root.file(`${folderName}.txt`, narration.text);
+    if (hasCaption) root.file(`${folderName}.md`, caption.text);
+
+    if (status) status.textContent = 'Membuat file zip...';
+    const zipBlob = await zip.generateAsync({ type: 'blob', compression: 'STORE' });
+
+    const objectUrl = URL.createObjectURL(zipBlob);
+    const link = document.createElement('a');
+    link.href = objectUrl;
+    link.download = `${folderName}.zip`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 10000);
+
+    const totalFiles = files.length + (hasNarration ? 1 : 0) + (hasCaption ? 1 : 0);
+    if (status) status.textContent = `Selesai: ${totalFiles} file diunduh sebagai ${folderName}.zip`;
+  } catch (err) {
+    console.error(err);
+    if (status) status.textContent = '';
+    alert('Gagal mengunduh folder: ' + (err && err.message ? err.message : 'kesalahan tidak diketahui'));
+  } finally {
+    DOWNLOADING = false;
+    if (btn) btn.disabled = false;
+  }
+}
+
+// ======================
+// DELETE PROJECT PERMANEN (TERMASUK CLOUDINARY)
+// ======================
+async function deleteProject() {
+  if (!CURRENT_FOLDER || DELETING_PROJECT) return;
+
+  const folder = CURRENT_FOLDER;
+
+  if (!confirm(`Hapus PERMANEN project "${folder}"?\n\nSemua foto, video, audio, narasi, dan caption akan dihapus dari panel dan Cloudinary.`)) {
+    return;
+  }
+
+  if (!confirm(`Yakin? Project "${folder}" tidak bisa dikembalikan setelah dihapus.`)) {
+    return;
+  }
+
+  const status = document.getElementById('folderStatus');
+  const btn = document.getElementById('deleteProjectBtn');
+
+  DELETING_PROJECT = true;
+  if (btn) btn.disabled = true;
+  if (status) status.textContent = 'Menghapus project dari Cloudinary...';
+
+  try {
+    const res = await fetch('/api/delete-project', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ folder }),
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || 'Gagal hapus project');
+    }
+    if (data.success === false && !(data.failed && data.failed.length)) {
+      throw new Error(data.error || 'Gagal hapus project');
+    }
+    if (data.failed && data.failed.length) {
+      alert(`Sebagian file gagal dihapus dari Cloudinary (${data.failed.length}). Halaman akan dimuat ulang.`);
+      window.location.reload();
+      return;
+    }
+
+    delete DATA[folder];
+    delete VIDEO_BY_FOLDER[folder];
+    delete AUDIO_BY_FOLDER[folder];
+    delete NARRATION_BY_FOLDER[folder];
+    delete CAPTION_BY_FOLDER[folder];
+
+    renderFolders();
+    window.scrollTo({ top: 0, behavior: 'auto' });
+
+    alert(`Project "${folder}" dihapus permanen (${data.deleted || 0} file dihapus dari Cloudinary).`);
+  } catch (err) {
+    console.error(err);
+    if (status) status.textContent = '';
+    alert('Gagal hapus project: ' + (err && err.message ? err.message : 'kesalahan tidak diketahui'));
+  } finally {
+    DELETING_PROJECT = false;
+    if (btn) btn.disabled = false;
+  }
 }
 
 // ======================
