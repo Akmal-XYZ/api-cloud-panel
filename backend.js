@@ -34,8 +34,8 @@ app.get('/api/images', async (req, res) => {
   try {
     const result = await cloudinary.search
       .expression('resource_type:image')
-      .sort_by('public_id', 'desc')
-      .max_results(100)
+      .sort_by('created_at', 'desc')
+      .max_results(500)
       .execute();
 
     const grouped = {};
@@ -47,7 +47,8 @@ app.get('/api/images', async (req, res) => {
 
       grouped[base].push({
         url: file.secure_url,
-        name: file.public_id
+        name: file.public_id,
+        created_at: file.created_at || null
       });
     });
 

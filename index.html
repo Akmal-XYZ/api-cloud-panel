@@ -1,309 +1,846 @@
 <!DOCTYPE html>
-<html>
+<html lang="id">
 <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f172a">
   <title>Cloud Panel</title>
 
   <style>
+    :root {
+      --bg: #0b1220;
+      --bg-soft: #111a2e;
+      --card: rgba(255, 255, 255, 0.055);
+      --card-hover: rgba(255, 255, 255, 0.095);
+      --border: rgba(255, 255, 255, 0.1);
+      --border-strong: rgba(129, 140, 248, 0.45);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --soft: #c7d2fe;
+      --accent: #6366f1;
+      --accent-soft: #818cf8;
+      --blue: #2563eb;
+      --danger: #dc2626;
+      --danger-soft: #ef4444;
+      --radius: 16px;
+      --shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    html {
+      -webkit-text-size-adjust: 100%;
+    }
+
     body {
       margin: 0;
-      font-family: Arial, sans-serif;
-      background: #0f172a;
-      color: white;
+      min-height: 100vh;
+      min-height: 100dvh;
+      font-family: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(900px 500px at 12% -10%, rgba(99, 102, 241, 0.26), transparent 60%),
+        radial-gradient(800px 480px at 100% 0%, rgba(14, 165, 233, 0.18), transparent 55%),
+        var(--bg);
+      overflow-x: hidden;
+      -webkit-tap-highlight-color: transparent;
     }
 
-    .container {
-      padding: 30px;
+    body.modal-open {
+      overflow: hidden;
     }
 
-    h1 {
-      margin-bottom: 20px;
+    button,
+    input,
+    textarea {
+      font: inherit;
     }
 
-    /* FOLDER GRID */
+    .app {
+      width: 100%;
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: max(14px, env(safe-area-inset-top)) clamp(14px, 3.5vw, 32px) max(40px, env(safe-area-inset-bottom));
+    }
+
+    /* ================= TOP BAR ================= */
+    .topbar {
+      position: sticky;
+      top: max(10px, env(safe-area-inset-top));
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 22px;
+      padding: 12px 16px;
+      background: rgba(15, 23, 42, 0.82);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .brand-icon {
+      flex: 0 0 auto;
+      display: grid;
+      place-items: center;
+      width: 42px;
+      height: 42px;
+      border-radius: 13px;
+      font-size: 20px;
+      background: linear-gradient(135deg, #6366f1, #0ea5e9);
+      box-shadow: 0 8px 20px rgba(99, 102, 241, 0.35);
+    }
+
+    .brand-text {
+      min-width: 0;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: clamp(17px, 2.4vw, 22px);
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .brand p {
+      margin: 3px 0 0;
+      font-size: 12px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .back {
+      flex: 0 0 auto;
+      min-height: 42px;
+      padding: 9px 16px;
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text);
+      font-weight: 600;
+      font-size: 14px;
+      cursor: pointer;
+      transition: background 0.2s, transform 0.2s;
+    }
+
+    .back:hover {
+      background: rgba(255, 255, 255, 0.16);
+    }
+
+    .back:active {
+      transform: scale(0.97);
+    }
+
+    /* ================= SUMMARY ================= */
+    .summary {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 14px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--border);
+      color: var(--soft);
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    /* ================= FOLDER GRID ================= */
     .folders {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-      gap: 15px;
+      grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+      gap: 14px;
     }
 
     .card {
-      background: rgba(255,255,255,0.05);
-      border-radius: 12px;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 10px;
+      min-width: 0;
+      min-height: 146px;
       padding: 15px;
+      text-align: left;
+      color: var(--text);
+      background: linear-gradient(160deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.03));
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
       cursor: pointer;
-      transition: 0.25s;
+      transition: transform 0.22s ease, background 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
     }
 
-    .card:hover {
-      background: rgba(255,255,255,0.1);
-      transform: translateY(-3px);
+    @media (hover: hover) {
+      .card:hover {
+        background: var(--card-hover);
+        border-color: var(--border-strong);
+        transform: translateY(-4px);
+        box-shadow: var(--shadow);
+      }
     }
 
-    /* IMAGE GRID */
-    .images {
-      margin-top: 30px;
+    .card:active {
+      transform: scale(0.985);
+    }
+
+    .card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .folder-icon {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+      place-items: center;
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      font-size: 17px;
+      background: rgba(99, 102, 241, 0.18);
+      border: 1px solid rgba(129, 140, 248, 0.22);
+    }
+
+    .count {
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.07);
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .card-title {
+      margin: 0;
+      font-size: 16px;
+      line-height: 1.3;
+      font-weight: 700;
+      word-break: break-word;
+      overflow-wrap: anywhere;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .card-date {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      align-self: flex-start;
+      max-width: 100%;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: rgba(99, 102, 241, 0.16);
+      border: 1px solid rgba(129, 140, 248, 0.28);
+      color: var(--soft);
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .card-date .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #34d399;
+      box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.16);
+      flex: 0 0 auto;
+    }
+
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: auto;
+    }
+
+    .chip {
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      border: 1px solid transparent;
+    }
+
+    .chip.audio {
+      color: #6ee7b7;
+      background: rgba(16, 185, 129, 0.14);
+      border-color: rgba(52, 211, 153, 0.25);
+    }
+
+    .chip.narasi {
+      color: #c4b5fd;
+      background: rgba(139, 92, 246, 0.15);
+      border-color: rgba(167, 139, 250, 0.26);
+    }
+
+    .chip.caption {
+      color: #fcd34d;
+      background: rgba(245, 158, 11, 0.14);
+      border-color: rgba(251, 191, 36, 0.25);
+    }
+
+    .card.skeleton {
+      cursor: default;
+      pointer-events: none;
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    .skeleton-line {
+      height: 14px;
+      border-radius: 8px;
+      background: linear-gradient(90deg, rgba(255, 255, 255, 0.06) 25%, rgba(255, 255, 255, 0.14) 37%, rgba(255, 255, 255, 0.06) 63%);
+      background-size: 400% 100%;
+      animation: shimmer 1.4s ease infinite;
+    }
+
+    .skeleton-line.w-60 { width: 60%; }
+    .skeleton-line.w-80 { width: 80%; height: 20px; }
+    .skeleton-line.w-45 { width: 45%; }
+
+    @keyframes shimmer {
+      0% { background-position: 100% 0; }
+      100% { background-position: 0 0; }
+    }
+
+    .empty {
+      padding: 44px 18px;
+      text-align: center;
+      color: var(--muted);
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px dashed var(--border);
+      border-radius: var(--radius);
+      font-size: 14px;
+    }
+
+    /* ================= FOLDER DETAIL ================= */
+    .folder-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 6px 16px;
+      margin-bottom: 16px;
+    }
+
+    .folder-head h2 {
+      margin: 0;
+      font-size: clamp(20px, 4vw, 28px);
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+      word-break: break-word;
+      overflow-wrap: anywhere;
+    }
+
+    .folder-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 12px;
+      margin-top: 6px;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.4;
+    }
+
+    /* ================= IMAGE GRID ================= */
+    .images {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
       gap: 12px;
     }
 
-    .images img {
+    .thumb {
+      position: relative;
+      display: block;
       width: 100%;
-      border-radius: 10px;
+      aspect-ratio: 1 / 1;
+      padding: 0;
+      border: 1px solid var(--border);
+      border-radius: 13px;
+      overflow: hidden;
+      background: var(--bg-soft);
       cursor: pointer;
-      transition: 0.2s;
+      transition: border-color 0.2s, transform 0.2s, box-shadow 0.2s;
     }
 
-    .images img:hover {
-      transform: scale(1.05);
+    .thumb img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transition: transform 0.28s ease;
     }
 
-    /* OVERLAY */
-    .overlay {
-      position: fixed;
-      inset: 0;
-      background: rgba(0,0,0,0.85);
-      display: none;
-      justify-content: center;
-      align-items: center;
-      flex-direction: column;
-      z-index: 100;
+    @media (hover: hover) {
+      .thumb:hover {
+        border-color: var(--border-strong);
+        box-shadow: var(--shadow);
+      }
+
+      .thumb:hover img {
+        transform: scale(1.06);
+      }
     }
 
-    .overlay img {
-      max-width: 80%;
-      max-height: 70%;
-      border-radius: 12px;
+    .thumb:active {
+      transform: scale(0.98);
     }
 
-    .overlay .actions {
-      margin-top: 15px;
-      display: flex;
-      gap: 10px;
-    }
-
+    /* ================= FOLDER SECTIONS ================= */
     .audioBox {
-      margin-top: 15px;
-      width: 100%;
-      max-width: 520px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+      gap: 14px;
+      margin-top: 22px;
+      align-items: start;
+    }
+
+    .folderSection {
       display: flex;
       flex-direction: column;
-      gap: 10px;
-      align-items: stretch;
-    }
-
-    .audioBox .audioTarget {
-      font-size: 13px;
-      color: #c7d2fe;
-      word-break: break-word;
-    }
-
-    .audioBox input[type="file"] {
+      gap: 11px;
+      min-width: 0;
       width: 100%;
-      background: rgba(255,255,255,0.06);
-      border: 1px solid rgba(255,255,255,0.18);
-      border-radius: 8px;
-      padding: 10px;
-      color: white;
+      padding: 16px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
     }
 
-    .upload-audio {
-      background: #2563eb;
-      color: white;
+    .folderSection h4,
+    .narrationTitle {
+      margin: 0;
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--soft);
+      word-break: break-word;
+      overflow-wrap: anywhere;
+      line-height: 1.4;
+    }
+
+    .folderSection audio {
+      width: 100%;
+      max-width: 100%;
+      display: block;
+      border-radius: 10px;
+    }
+
+    .folderSection input[type="file"] {
+      width: 100%;
+      max-width: 100%;
+      padding: 9px 10px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text);
+      font-size: 13px;
+      overflow: hidden;
+    }
+
+    .folderSection input[type="file"]::file-selector-button {
+      margin-right: 10px;
+      padding: 7px 12px;
+      border: none;
+      border-radius: 8px;
+      background: rgba(99, 102, 241, 0.35);
+      color: var(--text);
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .narrationView {
+      min-height: 104px;
+      max-height: 320px;
+      overflow: auto;
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      background: rgba(0, 0, 0, 0.22);
+      color: #e5e7eb;
+      font-size: 14px;
+      line-height: 1.55;
+      white-space: pre-wrap;
+      word-break: break-word;
+      overflow-wrap: anywhere;
+    }
+
+    .narrationEdit textarea {
+      display: block;
+      width: 100%;
+      max-width: 100%;
+      min-height: 150px;
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      background: rgba(0, 0, 0, 0.25);
+      color: var(--text);
+      font-size: 14px;
+      line-height: 1.5;
+      resize: vertical;
+    }
+
+    .narrationEdit textarea:focus,
+    .folderSection input:focus-visible,
+    textarea:focus-visible,
+    button:focus-visible {
+      outline: 2px solid var(--accent-soft);
+      outline-offset: 2px;
+    }
+
+    .narrationActions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 9px;
+      margin-top: 2px;
+    }
+
+    .actionBtn {
+      min-height: 42px;
+      padding: 10px 15px;
+      border: none;
+      border-radius: 10px;
+      background: var(--blue);
+      color: #fff;
+      font-weight: 700;
+      font-size: 13.5px;
+      cursor: pointer;
+      transition: filter 0.2s, transform 0.2s;
+    }
+
+    .actionBtn:hover {
+      filter: brightness(1.1);
+    }
+
+    .actionBtn:active {
+      transform: scale(0.97);
+    }
+
+    .actionBtn:disabled {
+      opacity: 0.55;
+      cursor: wait;
+      transform: none;
+    }
+
+    .actionBtn.secondary {
+      background: #334155;
+    }
+
+    .actionBtn.delete-audio {
+      background: #b91c1c;
     }
 
     .audioStatus {
-      font-size: 12px;
+      min-height: 17px;
       color: #93c5fd;
-      min-height: 16px;
+      font-size: 12px;
+      line-height: 1.4;
+      word-break: break-word;
+    }
+
+    /* ================= OVERLAY ================= */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      display: none;
+      justify-content: center;
+      align-items: center;
+      padding: max(14px, env(safe-area-inset-top)) 14px max(14px, env(safe-area-inset-bottom));
+      background: rgba(2, 6, 23, 0.9);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+    }
+
+    .overlay.open {
+      display: flex;
+    }
+
+    .overlay-card {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      width: 100%;
+      max-width: 1000px;
+      max-height: 100%;
+    }
+
+    .overlay img {
+      display: block;
+      max-width: 100%;
+      max-height: calc(100vh - 150px);
+      max-height: calc(100dvh - 150px);
+      object-fit: contain;
+      border-radius: 12px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+    }
+
+    .overlay .actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+      width: 100%;
     }
 
     .overlay button {
+      min-height: 44px;
+      min-width: 110px;
       padding: 10px 18px;
       border: none;
-      border-radius: 8px;
+      border-radius: 10px;
       cursor: pointer;
-      font-weight: bold;
+      font-weight: 700;
+      font-size: 14px;
+      transition: filter 0.2s, transform 0.2s;
+    }
+
+    .overlay button:hover {
+      filter: brightness(1.1);
+    }
+
+    .overlay button:active {
+      transform: scale(0.97);
     }
 
     .delete {
-      background: #dc2626;
-      color: white;
+      background: var(--danger);
+      color: #fff;
     }
 
     .close {
       background: #374151;
-      color: white;
+      color: #fff;
     }
 
-    /* Folder audio controls */
-    .delete-audio {
-      background: #ef4444;
-      color: white;
+    /* ================= RESPONSIVE ================= */
+    @media (max-width: 640px) {
+      .app {
+        padding-left: 12px;
+        padding-right: 12px;
+      }
+
+      .topbar {
+        top: max(8px, env(safe-area-inset-top));
+        padding: 10px 12px;
+        margin-bottom: 16px;
+        border-radius: 15px;
+      }
+
+      .brand-icon {
+        width: 38px;
+        height: 38px;
+        border-radius: 11px;
+        font-size: 18px;
+      }
+
+      .brand p {
+        display: none;
+      }
+
+      .back {
+        min-height: 40px;
+        padding: 8px 12px;
+        font-size: 13px;
+      }
+
+      .folders {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+      }
+
+      .card {
+        min-height: 132px;
+        padding: 12px;
+        gap: 8px;
+        border-radius: 14px;
+      }
+
+      .folder-icon {
+        width: 30px;
+        height: 30px;
+        font-size: 15px;
+      }
+
+      .card-title {
+        font-size: 14.5px;
+      }
+
+      .card-date {
+        font-size: 11px;
+        padding: 4px 8px;
+      }
+
+      .images {
+        grid-template-columns: repeat(auto-fill, minmax(105px, 1fr));
+        gap: 8px;
+      }
+
+      .folderSection {
+        padding: 13px;
+        border-radius: 14px;
+      }
+
+      .audioBox {
+        margin-top: 16px;
+        gap: 10px;
+      }
+
+      .overlay .actions button {
+        flex: 1 1 120px;
+      }
     }
 
-    .folderSection {
-      margin-top: 14px;
-      padding: 14px;
-      background: rgba(255,255,255,0.05);
-      border: 1px solid rgba(255,255,255,0.14);
-      border-radius: 12px;
-      width: 100%;
-      max-width: 520px;
+    @media (max-width: 360px) {
+      .folders {
+        grid-template-columns: 1fr;
+      }
     }
 
-    .folderSection h4 {
-      margin: 0 0 10px 0;
-      font-size: 14px;
-      color: #c7d2fe;
+    @media (prefers-reduced-motion: reduce) {
+      *,
+      *::before,
+      *::after {
+        animation-duration: 0.001ms !important;
+        transition-duration: 0.001ms !important;
+      }
     }
-
-    .narrationTitle {
-      font-size: 13px;
-      color: #c7d2fe;
-      word-break: break-word;
-      margin-bottom: 10px;
-    }
-
-    .narrationView {
-      white-space: pre-wrap;
-      word-break: break-word;
-      background: rgba(255,255,255,0.04);
-      border: 1px solid rgba(255,255,255,0.14);
-      border-radius: 10px;
-      padding: 12px;
-      min-height: 120px;
-      color: #e5e7eb;
-    }
-
-    .narrationEdit textarea {
-      width: 100%;
-      min-height: 160px;
-      resize: vertical;
-      background: rgba(0,0,0,0.25);
-      border: 1px solid rgba(255,255,255,0.18);
-      border-radius: 10px;
-      padding: 12px;
-      color: white;
-    }
-
-    .narrationActions {
-      margin-top: 10px;
-      display: flex;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-
-    .actionBtn {
-      padding: 10px 14px;
-      border: none;
-      border-radius: 8px;
-      cursor: pointer;
-      font-weight: bold;
-      color: white;
-      background: #2563eb;
-    }
-
-    .actionBtn.secondary {
-      background: #374151;
-    }
-
-    /* TOP BAR */
-    .topbar {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 20px;
-    }
-
-    .back {
-      background: rgba(255,255,255,0.1);
-      border: none;
-      padding: 8px 15px;
-      border-radius: 8px;
-      cursor: pointer;
-      color: white;
-      display: none;
-    }
-
-    .back:hover {
-      background: rgba(255,255,255,0.2);
-    }
-
   </style>
 </head>
 
 <body>
 
-<div class="container">
+<div class="app">
 
-  <div class="topbar">
-    <h1>📁 Cloud Panel</h1>
-    <button class="back" onclick="backToFolders()">← Back</button>
-  </div>
-
-  <div class="folders" id="folders"></div>
-  <div class="images" id="images"></div>
-  <div class="audioBox" id="folderAudio" style="display:none;">
-    <div class="folderSection">
-      <h4 id="folderAudioTarget">Audio: -</h4>
-      <audio id="folderAudioPlayer" controls style="display:none;"></audio>
-      <input id="folderAudioInput" type="file" accept="audio/mpeg,audio/mp3,audio/*" />
-      <div class="audioStatus" id="folderAudioStatus"></div>
-      <div class="narrationActions">
-        <button class="actionBtn" onclick="uploadFolderAudio()">Upload Audio</button>
-        <button class="actionBtn secondary delete-audio" onclick="deleteFolderAudio()">Delete Audio</button>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon" aria-hidden="true">☁️</div>
+      <div class="brand-text">
+        <h1 id="pageTitle">Cloud Panel</h1>
+        <p id="pageSubtitle">Kelola gambar, audio, narasi &amp; caption</p>
       </div>
     </div>
+    <button class="back" id="backBtn" type="button" onclick="backToFolders()" hidden>← Kembali</button>
+  </header>
 
-    <div class="folderSection">
-      <div class="narrationTitle" id="folderNarrationTarget">Narasi: -</div>
+  <main>
+    <section id="foldersView">
+      <div class="summary" id="summary"></div>
+      <div class="folders" id="folders"></div>
+      <div class="empty" id="foldersEmpty" hidden>Tidak ada panel.</div>
+    </section>
 
-      <div class="narrationView" id="narrationView" style="display:none;"></div>
-
-      <div class="narrationEdit" id="narrationEdit" style="display:none;">
-        <textarea id="narrationInput" placeholder="Tulis narasi di sini..."></textarea>
-        <div class="narrationActions">
-          <button class="actionBtn" onclick="submitNarration()">Submit Narasi</button>
-          <button class="actionBtn secondary" onclick="cancelNarrationEdit()">Batal</button>
+    <section id="folderView" hidden>
+      <div class="folder-head">
+        <div>
+          <h2 id="folderTitle">-</h2>
+          <div class="folder-meta" id="folderMeta"></div>
         </div>
       </div>
 
-      <div class="narrationActions">
-        <button class="actionBtn secondary" onclick="startNarrationEdit()">Edit / Isi Narasi</button>
-      </div>
-      <div class="audioStatus" id="narrationStatus"></div>
-    </div>
+      <div class="images" id="images"></div>
 
-    <div class="folderSection">
-      <div class="narrationTitle" id="folderCaptionTarget">Caption: -</div>
+      <div class="audioBox" id="folderAudio" hidden>
+        <div class="folderSection">
+          <h4 id="folderAudioTarget">Audio: -</h4>
+          <audio id="folderAudioPlayer" controls hidden></audio>
+          <input id="folderAudioInput" type="file" accept="audio/mpeg,audio/mp3,audio/*" />
+          <div class="audioStatus" id="folderAudioStatus"></div>
+          <div class="narrationActions">
+            <button class="actionBtn" id="uploadAudioBtn" type="button" onclick="uploadFolderAudio()">Upload Audio</button>
+            <button class="actionBtn secondary delete-audio" type="button" onclick="deleteFolderAudio()">Delete Audio</button>
+          </div>
+        </div>
 
-      <div class="narrationView" id="captionView" style="display:none;"></div>
+        <div class="folderSection">
+          <div class="narrationTitle" id="folderNarrationTarget">Narasi: -</div>
 
-      <div class="narrationEdit" id="captionEdit" style="display:none;">
-        <textarea id="captionInput" placeholder="Tulis caption markdown di sini..."></textarea>
-        <div class="narrationActions">
-          <button class="actionBtn" onclick="submitCaption()">Submit Caption</button>
-          <button class="actionBtn secondary" onclick="cancelCaptionEdit()">Batal</button>
+          <div class="narrationView" id="narrationView"></div>
+
+          <div class="narrationEdit" id="narrationEdit" hidden>
+            <textarea id="narrationInput" placeholder="Tulis narasi di sini..."></textarea>
+            <div class="narrationActions">
+              <button class="actionBtn" type="button" onclick="submitNarration()">Submit Narasi</button>
+              <button class="actionBtn secondary" type="button" onclick="cancelNarrationEdit()">Batal</button>
+            </div>
+          </div>
+
+          <div class="narrationActions">
+            <button class="actionBtn secondary" id="editNarrationBtn" type="button" onclick="startNarrationEdit()">Edit / Isi Narasi</button>
+          </div>
+          <div class="audioStatus" id="narrationStatus"></div>
+        </div>
+
+        <div class="folderSection">
+          <div class="narrationTitle" id="folderCaptionTarget">Caption: -</div>
+
+          <div class="narrationView" id="captionView"></div>
+
+          <div class="narrationEdit" id="captionEdit" hidden>
+            <textarea id="captionInput" placeholder="Tulis caption markdown di sini..."></textarea>
+            <div class="narrationActions">
+              <button class="actionBtn" type="button" onclick="submitCaption()">Submit Caption</button>
+              <button class="actionBtn secondary" type="button" onclick="cancelCaptionEdit()">Batal</button>
+            </div>
+          </div>
+
+          <div class="narrationActions">
+            <button class="actionBtn secondary" id="editCaptionBtn" type="button" onclick="startCaptionEdit()">Edit / Isi Caption</button>
+          </div>
+          <div class="audioStatus" id="captionStatus"></div>
         </div>
       </div>
-
-      <div class="narrationActions">
-        <button class="actionBtn secondary" onclick="startCaptionEdit()">Edit / Isi Caption</button>
-      </div>
-      <div class="audioStatus" id="captionStatus"></div>
-    </div>
-  </div>
+    </section>
+  </main>
 
 </div>
 
 <!-- OVERLAY -->
-<div class="overlay" id="overlay">
-  <img id="preview">
+<div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-label="Preview gambar">
+  <div class="overlay-card">
+    <img id="preview" alt="Preview">
 
-  <div class="actions">
-    <button class="delete" onclick="deleteImage()">Delete</button>
-    <button class="close" onclick="closeOverlay()">Close</button>
+    <div class="actions">
+      <button class="delete" type="button" onclick="deleteImage()">Delete</button>
+      <button class="close" type="button" onclick="closeOverlay()">Close</button>
+    </div>
   </div>
 </div>
 
@@ -314,6 +851,46 @@ let NARRATION_BY_FOLDER = {};
 let CAPTION_BY_FOLDER = {};
 let CURRENT = null;
 let CURRENT_FOLDER = null;
+let IMAGES_LOADED = false;
+let IMAGES_ERROR = null;
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
+function escapeHtml(value) {
+  return String(value == null ? '' : value).replace(/[&<>"']/g, (ch) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  }[ch]));
+}
+
+function parseDate(value) {
+  if (!value) return null;
+  const d = new Date(value);
+  return isNaN(d.getTime()) ? null : d;
+}
+
+function formatDateShort(date) {
+  return `${date.getDate()} ${MONTHS[date.getMonth()]} ${date.getFullYear()}`;
+}
+
+function formatDateTime(date) {
+  const hh = String(date.getHours()).padStart(2, '0');
+  const mm = String(date.getMinutes()).padStart(2, '0');
+  return `${formatDateShort(date)}, ${hh}.${mm}`;
+}
+
+function folderLatestDate(folder) {
+  const items = DATA[folder] || [];
+  let latest = 0;
+  items.forEach((item) => {
+    const d = parseDate(item && item.created_at);
+    if (d && d.getTime() > latest) latest = d.getTime();
+  });
+  return latest ? new Date(latest) : null;
+}
 
 function sanitizeNarrationText(value) {
   if (!value) return '';
@@ -332,102 +909,248 @@ function normalizeNarrationText(value) {
 // ======================
 // LOAD DATA
 // ======================
-fetch('/api/images')
-  .then(res => res.json())
-  .then(res => {
-    DATA = res.data; // ⬅️ sesuai backend baru
-
-    renderFolders();
-  });
+function loadImages() {
+  fetch('/api/images')
+    .then(async (res) => {
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || json.success === false) {
+        throw new Error(json.error || 'Gagal ambil gambar');
+      }
+      return json;
+    })
+    .then((res) => {
+      DATA = res.data || {};
+      IMAGES_LOADED = true;
+      IMAGES_ERROR = null;
+      if (!CURRENT_FOLDER) renderFolders();
+    })
+    .catch((err) => {
+      console.error(err);
+      IMAGES_LOADED = true;
+      IMAGES_ERROR = err && err.message ? err.message : 'Gagal ambil gambar';
+      if (!CURRENT_FOLDER) renderFolders();
+    });
+}
 
 fetch('/api/audios')
   .then(res => res.json())
   .then(res => {
     AUDIO_BY_FOLDER = res.data || {};
-
-    // Kalau user lagi di folder tertentu, sync player audio.
     if (CURRENT_FOLDER) renderFolderAudio(CURRENT_FOLDER);
-  });
+    else if (IMAGES_LOADED) renderFolders();
+  })
+  .catch((err) => console.error(err));
 
 fetch('/api/narrations')
   .then(res => res.json())
   .then(res => {
     NARRATION_BY_FOLDER = res.data || {};
-
     if (CURRENT_FOLDER) renderFolderNarration(CURRENT_FOLDER);
-  });
+    else if (IMAGES_LOADED) renderFolders();
+  })
+  .catch((err) => console.error(err));
 
 fetch('/api/captions')
   .then(res => res.json())
   .then(res => {
     CAPTION_BY_FOLDER = res.data || {};
-
     if (CURRENT_FOLDER) renderFolderCaption(CURRENT_FOLDER);
-  });
+    else if (IMAGES_LOADED) renderFolders();
+  })
+  .catch((err) => console.error(err));
 
 // ======================
 // RENDER FOLDERS
 // ======================
 function renderFolders() {
   const folderDiv = document.getElementById('folders');
-  const imgDiv = document.getElementById('images');
+  const emptyEl = document.getElementById('foldersEmpty');
+  const summaryEl = document.getElementById('summary');
+  const foldersView = document.getElementById('foldersView');
+  const folderView = document.getElementById('folderView');
+  const backBtn = document.getElementById('backBtn');
+  const pageTitle = document.getElementById('pageTitle');
+  const folderAudio = document.getElementById('folderAudio');
+
+  CURRENT_FOLDER = null;
+  CURRENT = null;
+
+  foldersView.hidden = false;
+  folderView.hidden = true;
+  backBtn.hidden = true;
+  folderAudio.hidden = true;
+  document.getElementById('images').innerHTML = '';
+  pageTitle.textContent = 'Cloud Panel';
 
   folderDiv.innerHTML = '';
-  imgDiv.innerHTML = '';
+  emptyEl.hidden = true;
 
-  document.querySelector('.back').style.display = 'none';
+  if (!IMAGES_LOADED) {
+    summaryEl.innerHTML = '<span class="tag">Memuat panel…</span>';
+    renderSkeletons(folderDiv, 6);
+    return;
+  }
 
-  const folderAudio = document.getElementById('folderAudio');
-  if (folderAudio) folderAudio.style.display = 'none';
-  CURRENT_FOLDER = null;
+  if (IMAGES_ERROR) {
+    summaryEl.innerHTML = '';
+    emptyEl.textContent = `Gagal memuat data: ${IMAGES_ERROR}`;
+    emptyEl.hidden = false;
+    return;
+  }
 
-  Object.keys(DATA).forEach(folder => {
-    const el = document.createElement('div');
+  const folders = Object.keys(DATA).map((folder) => {
+    const items = DATA[folder] || [];
+    const latest = folderLatestDate(folder);
+    return {
+      folder,
+      items,
+      latest,
+      ts: latest ? latest.getTime() : 0
+    };
+  });
+
+  // Terbaru di atas (by date desc). Kalau tidak ada tanggal, urut nama.
+  folders.sort((a, b) => {
+    if (b.ts !== a.ts) return b.ts - a.ts;
+    return a.folder.localeCompare(b.folder, undefined, { numeric: true, sensitivity: 'base' });
+  });
+
+  const totalImages = folders.reduce((sum, item) => sum + item.items.length, 0);
+  summaryEl.innerHTML = `
+    <span class="tag">${folders.length} panel</span>
+    <span class="tag">${totalImages} gambar</span>
+    <span class="tag">Urut: terbaru</span>
+  `;
+
+  if (!folders.length) {
+    emptyEl.textContent = 'Belum ada panel gambar.';
+    emptyEl.hidden = false;
+    return;
+  }
+
+  folders.forEach(({ folder, items, latest }) => {
+    const el = document.createElement('button');
+    el.type = 'button';
     el.className = 'card';
+    el.setAttribute('aria-label', `Buka panel ${folder}`);
+
+    const chips = [];
+    if (AUDIO_BY_FOLDER[folder] && AUDIO_BY_FOLDER[folder].url) {
+      chips.push('<span class="chip audio">Audio</span>');
+    }
+    if (NARRATION_BY_FOLDER[folder] && NARRATION_BY_FOLDER[folder].text) {
+      chips.push('<span class="chip narasi">Narasi</span>');
+    }
+    if (CAPTION_BY_FOLDER[folder] && CAPTION_BY_FOLDER[folder].text) {
+      chips.push('<span class="chip caption">Caption</span>');
+    }
+
+    const dateLabel = latest ? formatDateShort(latest) : 'Tanpa tanggal';
+    const dateTitle = latest ? formatDateTime(latest) : 'Tanggal tidak tersedia';
 
     el.innerHTML = `
-      <h3>${folder}</h3>
-      <p>${DATA[folder].length} gambar</p>
+      <div class="card-top">
+        <span class="folder-icon" aria-hidden="true">📁</span>
+        <span class="count">${items.length} gambar</span>
+      </div>
+      <h3 class="card-title">${escapeHtml(folder)}</h3>
+      <div class="card-date" title="${escapeHtml(dateTitle)}">
+        <span class="dot" aria-hidden="true"></span>
+        <span>${escapeHtml(dateLabel)}</span>
+      </div>
+      ${chips.length ? `<div class="chips">${chips.join('')}</div>` : ''}
     `;
 
     el.onclick = () => showImages(folder);
-
     folderDiv.appendChild(el);
   });
+}
+
+function renderSkeletons(container, count) {
+  for (let i = 0; i < count; i++) {
+    const el = document.createElement('div');
+    el.className = 'card skeleton';
+    el.innerHTML = `
+      <div class="card-top">
+        <div class="skeleton-line" style="width:34px;height:34px;border-radius:10px;"></div>
+        <div class="skeleton-line" style="width:54px;"></div>
+      </div>
+      <div class="skeleton-line w-80"></div>
+      <div class="skeleton-line w-45"></div>
+    `;
+    container.appendChild(el);
+  }
 }
 
 // ======================
 // SHOW IMAGES
 // ======================
 function showImages(folder) {
-  const folderDiv = document.getElementById('folders');
+  const foldersView = document.getElementById('foldersView');
+  const folderView = document.getElementById('folderView');
+  const backBtn = document.getElementById('backBtn');
+  const pageTitle = document.getElementById('pageTitle');
+  const folderTitle = document.getElementById('folderTitle');
+  const folderMeta = document.getElementById('folderMeta');
   const imgDiv = document.getElementById('images');
 
-  folderDiv.innerHTML = '';
-  imgDiv.innerHTML = '';
-
-  document.querySelector('.back').style.display = 'block';
-
-  DATA[folder].forEach(img => {
-    const image = document.createElement('img');
-    image.src = img.url;
-
-    image.onclick = () => openOverlay(img);
-
-    imgDiv.appendChild(image);
+  const items = (DATA[folder] || []).slice().sort((a, b) => {
+    const da = parseDate(a && a.created_at);
+    const db = parseDate(b && b.created_at);
+    const ta = da ? da.getTime() : 0;
+    const tb = db ? db.getTime() : 0;
+    if (ta && tb && ta !== tb) return ta - tb; // urut dari yang paling lama (mis. -1, -2, -3)
+    if (ta !== tb) return ta - tb;
+    return String(a.name || '').localeCompare(String(b.name || ''), undefined, { numeric: true, sensitivity: 'base' });
   });
 
   CURRENT_FOLDER = folder;
+  foldersView.hidden = true;
+  folderView.hidden = false;
+  backBtn.hidden = false;
+  pageTitle.textContent = 'Cloud Panel';
+
+  const latest = folderLatestDate(folder);
+  folderTitle.textContent = folder;
+  folderMeta.innerHTML = `
+    <span>${items.length} gambar</span>
+    <span>${latest ? `Terakhir: ${escapeHtml(formatDateTime(latest))}` : 'Tanggal tidak tersedia'}</span>
+  `;
+
+  imgDiv.innerHTML = '';
+
+  items.forEach((img) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'thumb';
+    btn.setAttribute('aria-label', `Preview ${img.name || folder}`);
+
+    const image = document.createElement('img');
+    image.src = img.url;
+    image.alt = img.name || folder;
+    image.loading = 'lazy';
+    image.decoding = 'async';
+    image.onerror = () => { btn.style.opacity = '0.35'; };
+
+    btn.appendChild(image);
+    btn.onclick = () => openOverlay(img);
+    imgDiv.appendChild(btn);
+  });
+
   renderFolderAudio(folder);
   renderFolderNarration(folder);
   renderFolderCaption(folder);
+
+  window.scrollTo({ top: 0, behavior: 'auto' });
 }
 
 // ======================
 // BACK
 // ======================
 function backToFolders() {
+  closeOverlay();
   renderFolders();
+  window.scrollTo({ top: 0, behavior: 'auto' });
 }
 
 // ======================
@@ -436,13 +1159,30 @@ function backToFolders() {
 function openOverlay(img) {
   CURRENT = img;
 
-  document.getElementById('overlay').style.display = 'flex';
-  document.getElementById('preview').src = img.url;
+  const overlay = document.getElementById('overlay');
+  const preview = document.getElementById('preview');
+  preview.src = img.url;
+  preview.alt = img.name || '';
+  overlay.classList.add('open');
+  document.body.classList.add('modal-open');
 }
 
 function closeOverlay() {
-  document.getElementById('overlay').style.display = 'none';
+  const overlay = document.getElementById('overlay');
+  const preview = document.getElementById('preview');
+  overlay.classList.remove('open');
+  preview.src = '';
+  CURRENT = null;
+  document.body.classList.remove('modal-open');
 }
+
+document.getElementById('overlay').addEventListener('click', (event) => {
+  if (event.target.id === 'overlay') closeOverlay();
+});
+
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && CURRENT) closeOverlay();
+});
 
 // Render audio player + upload control di halaman folder.
 // public_id audio = nama folder (mis. folder "halo" => "halo.mp3").
@@ -455,8 +1195,8 @@ function renderFolderAudio(folder) {
 
   if (!folderAudio || !folderAudioTarget || !folderAudioPlayer) return;
 
-  folderAudio.style.display = 'block';
-  folderAudioTarget.textContent = `Audio target: ${folder}.mp3`;
+  folderAudio.hidden = false;
+  folderAudioTarget.textContent = `Audio: ${folder}.mp3`;
 
   // Reset UI
   if (folderAudioInput) folderAudioInput.value = '';
@@ -464,13 +1204,13 @@ function renderFolderAudio(folder) {
 
   const audio = AUDIO_BY_FOLDER[folder];
   if (!audio || !audio.url) {
-    folderAudioPlayer.style.display = 'none';
-    folderAudioPlayer.src = '';
+    folderAudioPlayer.hidden = true;
+    folderAudioPlayer.removeAttribute('src');
     return;
   }
 
   folderAudioPlayer.src = audio.url;
-  folderAudioPlayer.style.display = 'block';
+  folderAudioPlayer.hidden = false;
   folderAudioStatus.textContent = 'Audio ditemukan.';
 }
 
@@ -516,6 +1256,7 @@ function renderFolderNarration(folder) {
   const narrationEdit = document.getElementById('narrationEdit');
   const narrationInput = document.getElementById('narrationInput');
   const narrationStatus = document.getElementById('narrationStatus');
+  const editBtn = document.getElementById('editNarrationBtn');
 
   if (!folderNarrationTarget || !narrationView || !narrationEdit || !narrationInput) return;
 
@@ -527,11 +1268,13 @@ function renderFolderNarration(folder) {
     : '';
 
   // Default mode: VIEW (keluar dari mode edit)
-  narrationEdit.style.display = 'none';
-  narrationView.style.display = 'block';
+  narrationEdit.hidden = true;
+  narrationView.hidden = false;
+  if (editBtn) editBtn.hidden = false;
 
   narrationInput.value = text;
   narrationView.textContent = text ? text : '(Belum ada narasi)';
+  narrationView.style.opacity = text ? '1' : '0.65';
 
   narrationStatus.textContent = '';
 }
@@ -542,6 +1285,7 @@ function renderFolderCaption(folder) {
   const captionEdit = document.getElementById('captionEdit');
   const captionInput = document.getElementById('captionInput');
   const captionStatus = document.getElementById('captionStatus');
+  const editBtn = document.getElementById('editCaptionBtn');
 
   if (!folderCaptionTarget || !captionView || !captionEdit || !captionInput) return;
 
@@ -551,11 +1295,13 @@ function renderFolderCaption(folder) {
   const text = item && typeof item.text === 'string' ? item.text : '';
 
   // Default mode: VIEW (keluar dari mode edit)
-  captionEdit.style.display = 'none';
-  captionView.style.display = 'block';
+  captionEdit.hidden = true;
+  captionView.hidden = false;
+  if (editBtn) editBtn.hidden = false;
 
   captionInput.value = text;
   captionView.textContent = text ? text : '(Belum ada caption)';
+  captionView.style.opacity = text ? '1' : '0.65';
 
   captionStatus.textContent = '';
 }
@@ -567,14 +1313,17 @@ function startNarrationEdit() {
   const narrationView = document.getElementById('narrationView');
   const narrationInput = document.getElementById('narrationInput');
   const narrationStatus = document.getElementById('narrationStatus');
+  const editBtn = document.getElementById('editNarrationBtn');
 
   const item = NARRATION_BY_FOLDER[CURRENT_FOLDER];
   const text = item && typeof item.text === 'string' ? item.text : '';
 
-  narrationView.style.display = 'none';
-  narrationEdit.style.display = 'block';
+  narrationView.hidden = true;
+  narrationEdit.hidden = false;
+  if (editBtn) editBtn.hidden = true;
   narrationInput.value = sanitizeNarrationText(text);
   narrationStatus.textContent = '';
+  narrationInput.focus();
 }
 
 function cancelNarrationEdit() {
@@ -589,14 +1338,17 @@ function startCaptionEdit() {
   const captionView = document.getElementById('captionView');
   const captionInput = document.getElementById('captionInput');
   const captionStatus = document.getElementById('captionStatus');
+  const editBtn = document.getElementById('editCaptionBtn');
 
   const item = CAPTION_BY_FOLDER[CURRENT_FOLDER];
   const text = item && typeof item.text === 'string' ? item.text : '';
 
-  captionView.style.display = 'none';
-  captionEdit.style.display = 'block';
+  captionView.hidden = true;
+  captionEdit.hidden = false;
+  if (editBtn) editBtn.hidden = true;
   captionInput.value = text;
   captionStatus.textContent = '';
+  captionInput.focus();
 }
 
 function cancelCaptionEdit() {
@@ -691,13 +1443,37 @@ async function deleteImage() {
 
   if (!confirm("Hapus gambar ini?")) return;
 
-  await fetch('/api/delete', {
-    method: 'DELETE',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ public_id: CURRENT.name })
-  });
+  const target = CURRENT;
+  const folder = CURRENT_FOLDER;
 
-  location.reload();
+  try {
+    const res = await fetch('/api/delete', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ public_id: target.name })
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (data.success === false) {
+      throw new Error(data.error || 'Gagal delete gambar');
+    }
+
+    if (folder && DATA[folder]) {
+      DATA[folder] = DATA[folder].filter((item) => item.name !== target.name);
+      if (!DATA[folder].length) delete DATA[folder];
+    }
+
+    closeOverlay();
+
+    if (folder && DATA[folder]) {
+      showImages(folder);
+    } else {
+      renderFolders();
+    }
+  } catch (err) {
+    console.error(err);
+    alert('Gagal hapus gambar.');
+  }
 }
 
 // ======================
@@ -709,6 +1485,7 @@ async function uploadFolderAudio() {
   const audioInput = document.getElementById('folderAudioInput');
   const audioStatus = document.getElementById('folderAudioStatus');
   const audioPreview = document.getElementById('folderAudioPlayer');
+  const uploadBtn = document.getElementById('uploadAudioBtn');
 
   const file = audioInput.files && audioInput.files[0];
   if (!file) {
@@ -717,6 +1494,7 @@ async function uploadFolderAudio() {
   }
 
   audioStatus.textContent = 'Uploading...';
+  if (uploadBtn) uploadBtn.disabled = true;
 
   const formData = new FormData();
   formData.append('audio', file);
@@ -736,7 +1514,7 @@ async function uploadFolderAudio() {
     }
 
     audioPreview.src = data.result.secure_url;
-    audioPreview.style.display = 'block';
+    audioPreview.hidden = false;
     audioStatus.textContent = 'Upload sukses.';
 
     // Update cache biar kalau buka folder lagi, langsung kebaca.
@@ -745,8 +1523,16 @@ async function uploadFolderAudio() {
     console.error(err);
     audioStatus.textContent = '';
     alert('Gagal upload audio.');
+  } finally {
+    if (uploadBtn) uploadBtn.disabled = false;
   }
 }
+
+// ======================
+// START
+// ======================
+renderFolders();
+loadImages();
 </script>
 
 </body>
