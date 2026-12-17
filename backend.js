@@ -240,6 +240,60 @@ app.get('/api/videos', async (req, res) => {
 });
 
 // =====================
+// GET PROJECTS (SEMUA NAMA FOLDER DI CLOUDINARY)
+// =====================
+app.get('/api/projects', async (req, res) => {
+  try {
+    const [imageResult, videoResult, rawResult] = await Promise.all([
+      cloudinary.search
+        .expression('resource_type:image')
+        .sort_by('created_at', 'desc')
+        .max_results(500)
+        .execute(),
+      cloudinary.search
+        .expression('resource_type:video')
+        .sort_by('created_at', 'desc')
+        .max_results(500)
+        .execute(),
+      cloudinary.search
+        .expression('resource_type:raw')
+        .sort_by('created_at', 'desc')
+        .max_results(500)
+        .execute(),
+    ]);
+
+    const names = new Set();
+
+    (imageResult.resources || []).forEach((file) => {
+      const base = String(file.public_id || '').split('-')[0];
+      if (base) names.add(base);
+    });
+
+    (videoResult.resources || []).forEach((file) => {
+      const publicId = String(file.public_id || '');
+      const base = publicId.split('-')[0];
+      if (base) names.add(base);
+    });
+
+    (rawResult.resources || []).forEach((file) => {
+      const publicId = String(file.public_id || '').replace(/\.(txt|md)$/i, '');
+      if (publicId) names.add(publicId);
+    });
+
+    res.json({
+      success: true,
+      data: Array.from(names).sort(),
+    });
+  } catch (err) {
+    console.error('GET PROJECTS ERROR:', err);
+    res.status(500).json({
+      success: false,
+      error: 'Gagal ambil project',
+    });
+  }
+});
+
+// =====================
 // DELETE PROJECT (SEMUA RESOURCE FOLDER DI CLOUDINARY)
 // =====================
 app.delete('/api/delete-project', async (req, res) => {
