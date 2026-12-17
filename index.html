@@ -1067,27 +1067,13 @@ function formatDateTime(date) {
 
 function getProjectStatus(folder) {
   const audioReady = Boolean(AUDIO_BY_FOLDER[folder] && AUDIO_BY_FOLDER[folder].url);
-  const narrationItem = NARRATION_BY_FOLDER[folder];
-  const captionItem = CAPTION_BY_FOLDER[folder];
-  const narrationReady = Boolean(
-    narrationItem && typeof narrationItem.text === 'string' && narrationItem.text.trim()
-  );
-  const captionReady = Boolean(
-    captionItem && typeof captionItem.text === 'string' && captionItem.text.trim()
-  );
 
-  const missing = [];
-  if (!audioReady) missing.push('audio');
-  if (!narrationReady) missing.push('narasi');
-  if (!captionReady) missing.push('caption');
-
-  const complete = missing.length === 0;
   return {
-    complete,
-    missing,
-    description: complete
-      ? 'Project lengkap: audio, narasi, dan caption sudah terisi'
-      : `Project belum lengkap: ${missing.join(', ')} belum diisi`
+    complete: audioReady,
+    missing: audioReady ? [] : ['audio'],
+    description: audioReady
+      ? 'Project lengkap: audio sudah diupload'
+      : 'Project belum lengkap: audio belum diupload'
   };
 }
 
