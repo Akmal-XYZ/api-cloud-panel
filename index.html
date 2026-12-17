@@ -274,13 +274,57 @@
       white-space: nowrap;
     }
 
+    .card-date {
+      flex-wrap: wrap;
+    }
+
     .card-date .dot {
-      width: 6px;
-      height: 6px;
+      width: 8px;
+      height: 8px;
       border-radius: 50%;
-      background: #34d399;
-      box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.16);
       flex: 0 0 auto;
+      background: #f87171;
+      box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.18), 0 0 10px rgba(248, 113, 113, 0.95);
+      animation: dotGlowRed 2.2s ease-in-out infinite;
+    }
+
+    .card-date .dot.complete {
+      background: #34d399;
+      box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.18), 0 0 10px rgba(52, 211, 153, 0.95);
+      animation: dotGlowGreen 2.2s ease-in-out infinite;
+    }
+
+    .status-dot {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #f87171;
+      box-shadow: 0 0 7px rgba(248, 113, 113, 0.95);
+      flex: 0 0 auto;
+    }
+
+    .status-dot.complete {
+      background: #34d399;
+      box-shadow: 0 0 7px rgba(52, 211, 153, 0.95);
+    }
+
+    @keyframes dotGlowRed {
+      0%, 100% {
+        box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.18), 0 0 8px rgba(248, 113, 113, 0.8);
+      }
+      50% {
+        box-shadow: 0 0 0 4px rgba(248, 113, 113, 0.08), 0 0 15px rgba(248, 113, 113, 1);
+      }
+    }
+
+    @keyframes dotGlowGreen {
+      0%, 100% {
+        box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.18), 0 0 8px rgba(52, 211, 153, 0.8);
+      }
+      50% {
+        box-shadow: 0 0 0 4px rgba(52, 211, 153, 0.08), 0 0 15px rgba(52, 211, 153, 1);
+      }
     }
 
     .chips {
@@ -1021,6 +1065,32 @@ function formatDateTime(date) {
   return `${formatDateShort(date)}, ${hh}.${mm}`;
 }
 
+function getProjectStatus(folder) {
+  const audioReady = Boolean(AUDIO_BY_FOLDER[folder] && AUDIO_BY_FOLDER[folder].url);
+  const narrationItem = NARRATION_BY_FOLDER[folder];
+  const captionItem = CAPTION_BY_FOLDER[folder];
+  const narrationReady = Boolean(
+    narrationItem && typeof narrationItem.text === 'string' && narrationItem.text.trim()
+  );
+  const captionReady = Boolean(
+    captionItem && typeof captionItem.text === 'string' && captionItem.text.trim()
+  );
+
+  const missing = [];
+  if (!audioReady) missing.push('audio');
+  if (!narrationReady) missing.push('narasi');
+  if (!captionReady) missing.push('caption');
+
+  const complete = missing.length === 0;
+  return {
+    complete,
+    missing,
+    description: complete
+      ? 'Project lengkap: audio, narasi, dan caption sudah terisi'
+      : `Project belum lengkap: ${missing.join(', ')} belum diisi`
+  };
+}
+
 function folderLatestDate(folder) {
   const items = (DATA[folder] || []).concat(VIDEO_BY_FOLDER[folder] || []);
   let latest = 0;
@@ -1180,6 +1250,8 @@ function renderFolders() {
     <span class="tag">${totalImages} gambar</span>
     ${totalVideos ? `<span class="tag">${totalVideos} video</span>` : ''}
     <span class="tag">Urut: terbaru</span>
+    <span class="tag"><span class="status-dot complete" aria-hidden="true"></span>Lengkap</span>
+    <span class="tag"><span class="status-dot" aria-hidden="true"></span>Belum lengkap</span>
   `;
 
   if (!folders.length) {
@@ -1192,7 +1264,8 @@ function renderFolders() {
     const el = document.createElement('button');
     el.type = 'button';
     el.className = 'card';
-    el.setAttribute('aria-label', `Buka panel ${folder}`);
+    const status = getProjectStatus(folder);
+    el.setAttribute('aria-label', `Buka panel ${folder} (${status.complete ? 'lengkap' : 'belum lengkap'})`);
 
     const chips = [];
     if (videos.length) {
@@ -1208,8 +1281,7 @@ function renderFolders() {
       chips.push('<span class="chip caption">Caption</span>');
     }
 
-    const dateLabel = latest ? formatDateShort(latest) : 'Tanpa tanggal';
-    const dateTitle = latest ? formatDateTime(latest) : 'Tanggal tidak tersedia';
+    const dateLabel = latest ? formatDateTime(latest) : 'Tanpa tanggal';
     const countLabel = items.length
       ? `${items.length} gambar`
       : `${videos.length} video`;
@@ -1220,8 +1292,8 @@ function renderFolders() {
         <span class="count">${countLabel}</span>
       </div>
       <h3 class="card-title">${escapeHtml(folder)}</h3>
-      <div class="card-date" title="${escapeHtml(dateTitle)}">
-        <span class="dot" aria-hidden="true"></span>
+      <div class="card-date" title="${escapeHtml(latest ? formatDateTime(latest) : 'Tanggal tidak tersedia')}">
+        <span class="dot${status.complete ? ' complete' : ''}" title="${escapeHtml(status.description)}" aria-hidden="true"></span>
         <span>${escapeHtml(dateLabel)}</span>
       </div>
       ${chips.length ? `<div class="chips">${chips.join('')}</div>` : ''}
