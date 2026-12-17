@@ -317,6 +317,12 @@
       border-color: rgba(251, 191, 36, 0.25);
     }
 
+    .chip.video {
+      color: #7dd3fc;
+      background: rgba(14, 165, 233, 0.14);
+      border-color: rgba(56, 189, 248, 0.26);
+    }
+
     .card.skeleton {
       cursor: default;
       pointer-events: none;
@@ -406,6 +412,36 @@
       height: 100%;
       object-fit: cover;
       transition: transform 0.28s ease;
+    }
+
+    .thumb .video-badge {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      width: 42px;
+      height: 42px;
+      display: grid;
+      place-items: center;
+      padding-left: 3px;
+      border-radius: 50%;
+      background: rgba(2, 6, 23, 0.62);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      color: #fff;
+      font-size: 15px;
+      line-height: 1;
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+      pointer-events: none;
+      transition: background 0.2s, transform 0.2s;
+    }
+
+    @media (hover: hover) {
+      .thumb:hover .video-badge {
+        background: rgba(99, 102, 241, 0.78);
+        transform: translate(-50%, -50%) scale(1.06);
+      }
     }
 
     @media (hover: hover) {
@@ -602,13 +638,15 @@
       max-height: 100%;
     }
 
-    .overlay img {
+    .overlay img,
+    .overlay video {
       display: block;
       max-width: 100%;
       max-height: calc(100vh - 150px);
       max-height: calc(100dvh - 150px);
       object-fit: contain;
       border-radius: 12px;
+      background: #000;
       box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
     }
 
@@ -833,9 +871,10 @@
 </div>
 
 <!-- OVERLAY -->
-<div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-label="Preview gambar">
+<div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-label="Preview media">
   <div class="overlay-card">
     <img id="preview" alt="Preview">
+    <video id="previewVideo" controls playsinline hidden></video>
 
     <div class="actions">
       <button class="delete" type="button" onclick="deleteImage()">Delete</button>
@@ -846,6 +885,7 @@
 
 <script>
 let DATA = {};
+let VIDEO_BY_FOLDER = {};
 let AUDIO_BY_FOLDER = {};
 let NARRATION_BY_FOLDER = {};
 let CAPTION_BY_FOLDER = {};
@@ -883,13 +923,20 @@ function formatDateTime(date) {
 }
 
 function folderLatestDate(folder) {
-  const items = DATA[folder] || [];
+  const items = (DATA[folder] || []).concat(VIDEO_BY_FOLDER[folder] || []);
   let latest = 0;
   items.forEach((item) => {
     const d = parseDate(item && item.created_at);
     if (d && d.getTime() > latest) latest = d.getTime();
   });
   return latest ? new Date(latest) : null;
+}
+
+function videoThumbUrl(url) {
+  if (!url) return '';
+  return String(url)
+    .replace('/video/upload/', '/video/upload/so_1,w_500,h_500,c_fill/')
+    .replace(/\.(mp4|webm|mov|mkv|avi|m4v|ogv)(\?.*)?$/i, '.jpg$2');
 }
 
 function sanitizeNarrationText(value) {
@@ -931,6 +978,15 @@ function loadImages() {
       if (!CURRENT_FOLDER) renderFolders();
     });
 }
+
+fetch('/api/videos')
+  .then(res => res.json())
+  .then(res => {
+    VIDEO_BY_FOLDER = res.data || {};
+    if (CURRENT_FOLDER) showImages(CURRENT_FOLDER);
+    else if (IMAGES_LOADED) renderFolders();
+  })
+  .catch((err) => console.error(err));
 
 fetch('/api/audios')
   .then(res => res.json())
@@ -998,12 +1054,15 @@ function renderFolders() {
     return;
   }
 
-  const folders = Object.keys(DATA).map((folder) => {
+  const folderNames = new Set([...Object.keys(DATA), ...Object.keys(VIDEO_BY_FOLDER)]);
+  const folders = Array.from(folderNames).map((folder) => {
     const items = DATA[folder] || [];
+    const videos = VIDEO_BY_FOLDER[folder] || [];
     const latest = folderLatestDate(folder);
     return {
       folder,
       items,
+      videos,
       latest,
       ts: latest ? latest.getTime() : 0
     };
@@ -1016,25 +1075,30 @@ function renderFolders() {
   });
 
   const totalImages = folders.reduce((sum, item) => sum + item.items.length, 0);
+  const totalVideos = folders.reduce((sum, item) => sum + item.videos.length, 0);
   summaryEl.innerHTML = `
     <span class="tag">${folders.length} panel</span>
     <span class="tag">${totalImages} gambar</span>
+    ${totalVideos ? `<span class="tag">${totalVideos} video</span>` : ''}
     <span class="tag">Urut: terbaru</span>
   `;
 
   if (!folders.length) {
-    emptyEl.textContent = 'Belum ada panel gambar.';
+    emptyEl.textContent = 'Belum ada panel media.';
     emptyEl.hidden = false;
     return;
   }
 
-  folders.forEach(({ folder, items, latest }) => {
+  folders.forEach(({ folder, items, videos, latest }) => {
     const el = document.createElement('button');
     el.type = 'button';
     el.className = 'card';
     el.setAttribute('aria-label', `Buka panel ${folder}`);
 
     const chips = [];
+    if (videos.length) {
+      chips.push(`<span class="chip video">${videos.length} Video</span>`);
+    }
     if (AUDIO_BY_FOLDER[folder] && AUDIO_BY_FOLDER[folder].url) {
       chips.push('<span class="chip audio">Audio</span>');
     }
@@ -1047,11 +1111,14 @@ function renderFolders() {
 
     const dateLabel = latest ? formatDateShort(latest) : 'Tanpa tanggal';
     const dateTitle = latest ? formatDateTime(latest) : 'Tanggal tidak tersedia';
+    const countLabel = items.length
+      ? `${items.length} gambar`
+      : `${videos.length} video`;
 
     el.innerHTML = `
       <div class="card-top">
         <span class="folder-icon" aria-hidden="true">📁</span>
-        <span class="count">${items.length} gambar</span>
+        <span class="count">${countLabel}</span>
       </div>
       <h3 class="card-title">${escapeHtml(folder)}</h3>
       <div class="card-date" title="${escapeHtml(dateTitle)}">
@@ -1094,15 +1161,20 @@ function showImages(folder) {
   const folderMeta = document.getElementById('folderMeta');
   const imgDiv = document.getElementById('images');
 
-  const items = (DATA[folder] || []).slice().sort((a, b) => {
-    const da = parseDate(a && a.created_at);
-    const db = parseDate(b && b.created_at);
-    const ta = da ? da.getTime() : 0;
-    const tb = db ? db.getTime() : 0;
-    if (ta && tb && ta !== tb) return ta - tb; // urut dari yang paling lama (mis. -1, -2, -3)
-    if (ta !== tb) return ta - tb;
-    return String(a.name || '').localeCompare(String(b.name || ''), undefined, { numeric: true, sensitivity: 'base' });
-  });
+  const images = DATA[folder] || [];
+  const videos = VIDEO_BY_FOLDER[folder] || [];
+  const items = images
+    .map((img) => ({ ...img, type: 'image' }))
+    .concat(videos.map((video) => ({ ...video, type: 'video' })))
+    .sort((a, b) => {
+      const da = parseDate(a && a.created_at);
+      const db = parseDate(b && b.created_at);
+      const ta = da ? da.getTime() : 0;
+      const tb = db ? db.getTime() : 0;
+      if (ta && tb && ta !== tb) return ta - tb; // urut dari yang paling lama (mis. -1, -2, -3)
+      if (ta !== tb) return ta - tb;
+      return String(a.name || '').localeCompare(String(b.name || ''), undefined, { numeric: true, sensitivity: 'base' });
+    });
 
   CURRENT_FOLDER = folder;
   foldersView.hidden = true;
@@ -1113,27 +1185,42 @@ function showImages(folder) {
   const latest = folderLatestDate(folder);
   folderTitle.textContent = folder;
   folderMeta.innerHTML = `
-    <span>${items.length} gambar</span>
+    <span>${images.length} gambar</span>
+    ${videos.length ? `<span>${videos.length} video</span>` : ''}
     <span>${latest ? `Terakhir: ${escapeHtml(formatDateTime(latest))}` : 'Tanggal tidak tersedia'}</span>
   `;
 
   imgDiv.innerHTML = '';
 
-  items.forEach((img) => {
+  items.forEach((item) => {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'thumb';
-    btn.setAttribute('aria-label', `Preview ${img.name || folder}`);
 
     const image = document.createElement('img');
-    image.src = img.url;
-    image.alt = img.name || folder;
+    image.alt = item.name || folder;
     image.loading = 'lazy';
     image.decoding = 'async';
-    image.onerror = () => { btn.style.opacity = '0.35'; };
 
-    btn.appendChild(image);
-    btn.onclick = () => openOverlay(img);
+    if (item.type === 'video') {
+      btn.setAttribute('aria-label', `Putar video ${item.name || folder}`);
+      image.src = videoThumbUrl(item.url);
+
+      const badge = document.createElement('span');
+      badge.className = 'video-badge';
+      badge.setAttribute('aria-hidden', 'true');
+      badge.textContent = '▶';
+
+      btn.appendChild(image);
+      btn.appendChild(badge);
+    } else {
+      btn.setAttribute('aria-label', `Preview ${item.name || folder}`);
+      image.src = item.url;
+      btn.appendChild(image);
+    }
+
+    image.onerror = () => { btn.style.opacity = '0.35'; };
+    btn.onclick = () => openOverlay(item);
     imgDiv.appendChild(btn);
   });
 
@@ -1156,13 +1243,37 @@ function backToFolders() {
 // ======================
 // OVERLAY
 // ======================
-function openOverlay(img) {
-  CURRENT = img;
+function openOverlay(item) {
+  CURRENT = item;
 
   const overlay = document.getElementById('overlay');
   const preview = document.getElementById('preview');
-  preview.src = img.url;
-  preview.alt = img.name || '';
+  const previewVideo = document.getElementById('previewVideo');
+
+  if (item.type === 'video') {
+    preview.hidden = true;
+    preview.removeAttribute('src');
+
+    previewVideo.hidden = false;
+    previewVideo.src = item.url;
+    overlay.classList.add('open');
+    document.body.classList.add('modal-open');
+
+    const playPromise = previewVideo.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(() => {});
+    }
+    return;
+  }
+
+  previewVideo.pause();
+  previewVideo.hidden = true;
+  previewVideo.removeAttribute('src');
+  previewVideo.load();
+
+  preview.hidden = false;
+  preview.src = item.url;
+  preview.alt = item.name || '';
   overlay.classList.add('open');
   document.body.classList.add('modal-open');
 }
@@ -1170,8 +1281,14 @@ function openOverlay(img) {
 function closeOverlay() {
   const overlay = document.getElementById('overlay');
   const preview = document.getElementById('preview');
+  const previewVideo = document.getElementById('previewVideo');
+
   overlay.classList.remove('open');
-  preview.src = '';
+  preview.removeAttribute('src');
+  previewVideo.pause();
+  previewVideo.removeAttribute('src');
+  previewVideo.load();
+  previewVideo.hidden = true;
   CURRENT = null;
   document.body.classList.remove('modal-open');
 }
@@ -1441,7 +1558,8 @@ if (narrationInputEl) {
 async function deleteImage() {
   if (!CURRENT) return;
 
-  if (!confirm("Hapus gambar ini?")) return;
+  const isVideo = CURRENT.type === 'video';
+  if (!confirm(isVideo ? "Hapus video ini?" : "Hapus gambar ini?")) return;
 
   const target = CURRENT;
   const folder = CURRENT_FOLDER;
@@ -1450,29 +1568,44 @@ async function deleteImage() {
     const res = await fetch('/api/delete', {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ public_id: target.name })
+      body: JSON.stringify({
+        public_id: target.name,
+        resource_type: isVideo ? 'video' : 'image'
+      })
     });
 
     const data = await res.json().catch(() => ({}));
     if (data.success === false) {
-      throw new Error(data.error || 'Gagal delete gambar');
+      throw new Error(data.error || 'Gagal delete media');
     }
 
-    if (folder && DATA[folder]) {
+    if (isVideo) {
+      if (folder && VIDEO_BY_FOLDER[folder]) {
+        VIDEO_BY_FOLDER[folder] = VIDEO_BY_FOLDER[folder].filter((item) => item.name !== target.name);
+        if (!VIDEO_BY_FOLDER[folder].length) delete VIDEO_BY_FOLDER[folder];
+      }
+    } else if (folder && DATA[folder]) {
       DATA[folder] = DATA[folder].filter((item) => item.name !== target.name);
       if (!DATA[folder].length) delete DATA[folder];
     }
 
+    const folderStillHasMedia = Boolean(
+      folder && (
+        (DATA[folder] && DATA[folder].length) ||
+        (VIDEO_BY_FOLDER[folder] && VIDEO_BY_FOLDER[folder].length)
+      )
+    );
+
     closeOverlay();
 
-    if (folder && DATA[folder]) {
+    if (folder && folderStillHasMedia) {
       showImages(folder);
     } else {
       renderFolders();
     }
   } catch (err) {
     console.error(err);
-    alert('Gagal hapus gambar.');
+    alert('Gagal hapus media.');
   }
 }
 

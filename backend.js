@@ -71,7 +71,7 @@ app.get('/api/images', async (req, res) => {
 // =====================
 app.delete('/api/delete', async (req, res) => {
   try {
-    const { public_id } = req.body;
+    const { public_id, resource_type } = req.body || {};
 
     if (!public_id) {
       return res.status(400).json({
@@ -80,7 +80,10 @@ app.delete('/api/delete', async (req, res) => {
       });
     }
 
-    const result = await cloudinary.uploader.destroy(public_id);
+    const options = {};
+    if (resource_type) options.resource_type = String(resource_type);
+
+    const result = await cloudinary.uploader.destroy(public_id, options);
 
     res.json({
       success: true,
@@ -187,6 +190,51 @@ app.get('/api/audios', async (req, res) => {
     res.status(500).json({
       success: false,
       error: 'Gagal ambil audio',
+    });
+  }
+});
+
+// =====================
+// GET VIDEOS (GROUPING, EXCLUDE MP3 AUDIO)
+// =====================
+app.get('/api/videos', async (req, res) => {
+  try {
+    const result = await cloudinary.search
+      .expression('resource_type:video')
+      .sort_by('created_at', 'desc')
+      .max_results(500)
+      .execute();
+
+    const grouped = {};
+
+    result.resources.forEach(file => {
+      const publicId = String(file.public_id || '');
+      const format = String(file.format || '').toLowerCase();
+      const secureUrl = String(file.secure_url || '');
+      const isMp3 = format === 'mp3' || /\.mp3(\?|#|$)/i.test(secureUrl);
+      if (!publicId || isMp3) return;
+
+      const base = publicId.split('-')[0];
+      if (!grouped[base]) grouped[base] = [];
+
+      grouped[base].push({
+        url: secureUrl,
+        name: publicId,
+        created_at: file.created_at || null,
+        format,
+        bytes: file.bytes || 0
+      });
+    });
+
+    res.json({
+      success: true,
+      data: grouped
+    });
+  } catch (err) {
+    console.error('GET VIDEOS ERROR:', err);
+    res.status(500).json({
+      success: false,
+      error: 'Gagal ambil video'
     });
   }
 });
