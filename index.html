@@ -1480,11 +1480,7 @@ async function deleteProject() {
 
   const folder = CURRENT_FOLDER;
 
-  if (!confirm(`Hapus PERMANEN project "${folder}"?\n\nSemua foto, video, audio, narasi, dan caption akan dihapus dari panel dan Cloudinary.`)) {
-    return;
-  }
-
-  if (!confirm(`Yakin? Project "${folder}" tidak bisa dikembalikan setelah dihapus.`)) {
+  if (!confirm(`Hapus PERMANEN project "${folder}"?\n\nSemua foto, video, audio, narasi, dan caption akan dihapus dari panel dan Cloudinary. Tindakan ini tidak bisa dibatalkan.`)) {
     return;
   }
 
