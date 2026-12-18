@@ -1039,6 +1039,21 @@ let DELETING_PROJECT = false;
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
+// Cloudinary raw menyimpan public_id lengkap dengan ekstensi (folder.txt / folder.md),
+// jadi key map dibersihkan supaya lookup by nama folder tetap ketemu setelah refresh.
+function normalizeTextMap(data) {
+  const out = {};
+  if (!data || typeof data !== 'object') return out;
+
+  Object.keys(data).forEach((rawKey) => {
+    const key = String(rawKey).replace(/\.(txt|md)$/i, '');
+    if (!key || out[key]) return;
+    out[key] = data[rawKey];
+  });
+
+  return out;
+}
+
 function escapeHtml(value) {
   return String(value == null ? '' : value).replace(/[&<>"']/g, (ch) => ({
     '&': '&amp;',
@@ -1155,7 +1170,7 @@ fetch('/api/audios')
 fetch('/api/narrations')
   .then(res => res.json())
   .then(res => {
-    NARRATION_BY_FOLDER = res.data || {};
+    NARRATION_BY_FOLDER = normalizeTextMap(res.data);
     if (CURRENT_FOLDER) renderFolderNarration(CURRENT_FOLDER);
     else if (IMAGES_LOADED) renderFolders();
   })
@@ -1164,7 +1179,7 @@ fetch('/api/narrations')
 fetch('/api/captions')
   .then(res => res.json())
   .then(res => {
-    CAPTION_BY_FOLDER = res.data || {};
+    CAPTION_BY_FOLDER = normalizeTextMap(res.data);
     if (CURRENT_FOLDER) renderFolderCaption(CURRENT_FOLDER);
     else if (IMAGES_LOADED) renderFolders();
   })

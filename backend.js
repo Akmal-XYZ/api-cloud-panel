@@ -500,8 +500,11 @@ app.get('/api/narrations', async (req, res) => {
       const isTxt = format === 'txt' || /\.txt(\?|#|$)/i.test(secureUrl);
       if (!isTxt) continue;
 
+      // public_id raw ikut menyimpan ekstensi (folder.txt), jadi key folder harus dibersihkan.
+      const key = publicId.replace(/\.(txt|md)$/i, '');
+
       // Karena sorted desc, entri pertama = yang terbaru.
-      if (grouped[publicId]) continue;
+      if (grouped[key]) continue;
 
       let text = '';
       try {
@@ -513,7 +516,7 @@ app.get('/api/narrations', async (req, res) => {
         text = '';
       }
 
-      grouped[publicId] = {
+      grouped[key] = {
         text,
         url: secureUrl,
       };
@@ -601,8 +604,11 @@ app.get('/api/captions', async (req, res) => {
       const isMd = format === 'md' || /\.md(\?|#|$)/i.test(secureUrl);
       if (!isMd) continue;
 
+      // public_id raw ikut menyimpan ekstensi (folder.md), jadi key folder harus dibersihkan.
+      const key = publicId.replace(/\.(txt|md)$/i, '');
+
       // Karena sorted desc, entri pertama = yang terbaru.
-      if (grouped[publicId]) continue;
+      if (grouped[key]) continue;
 
       let text = '';
       try {
@@ -612,7 +618,7 @@ app.get('/api/captions', async (req, res) => {
         text = '';
       }
 
-      grouped[publicId] = {
+      grouped[key] = {
         text,
         url: secureUrl,
       };
