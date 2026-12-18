@@ -279,51 +279,58 @@
     }
 
     .card-date .dot {
+      --dot-rgb: 248, 113, 113;
       width: 8px;
       height: 8px;
       border-radius: 50%;
       flex: 0 0 auto;
-      background: #f87171;
-      box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.18), 0 0 10px rgba(248, 113, 113, 0.95);
-      animation: dotGlowRed 2.2s ease-in-out infinite;
+      background: rgb(var(--dot-rgb));
+      box-shadow: 0 0 0 3px rgba(var(--dot-rgb), 0.18), 0 0 10px rgba(var(--dot-rgb), 0.95);
+      animation: dotGlow 2.2s ease-in-out infinite;
+      transition: background 0.25s ease;
     }
 
-    .card-date .dot.complete {
-      background: #34d399;
-      box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.18), 0 0 10px rgba(52, 211, 153, 0.95);
-      animation: dotGlowGreen 2.2s ease-in-out infinite;
+    .card-date .dot.level-1 {
+      --dot-rgb: 251, 146, 60;
+    }
+
+    .card-date .dot.level-2 {
+      --dot-rgb: 250, 204, 21;
+    }
+
+    .card-date .dot.level-3 {
+      --dot-rgb: 52, 211, 153;
     }
 
     .status-dot {
+      --dot-rgb: 248, 113, 113;
       display: inline-block;
       width: 7px;
       height: 7px;
       border-radius: 50%;
-      background: #f87171;
-      box-shadow: 0 0 7px rgba(248, 113, 113, 0.95);
+      background: rgb(var(--dot-rgb));
+      box-shadow: 0 0 7px rgba(var(--dot-rgb), 0.95);
       flex: 0 0 auto;
     }
 
-    .status-dot.complete {
-      background: #34d399;
-      box-shadow: 0 0 7px rgba(52, 211, 153, 0.95);
+    .status-dot.level-1 {
+      --dot-rgb: 251, 146, 60;
     }
 
-    @keyframes dotGlowRed {
-      0%, 100% {
-        box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.18), 0 0 8px rgba(248, 113, 113, 0.8);
-      }
-      50% {
-        box-shadow: 0 0 0 4px rgba(248, 113, 113, 0.08), 0 0 15px rgba(248, 113, 113, 1);
-      }
+    .status-dot.level-2 {
+      --dot-rgb: 250, 204, 21;
     }
 
-    @keyframes dotGlowGreen {
+    .status-dot.level-3 {
+      --dot-rgb: 52, 211, 153;
+    }
+
+    @keyframes dotGlow {
       0%, 100% {
-        box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.18), 0 0 8px rgba(52, 211, 153, 0.8);
+        box-shadow: 0 0 0 3px rgba(var(--dot-rgb), 0.18), 0 0 8px rgba(var(--dot-rgb), 0.8);
       }
       50% {
-        box-shadow: 0 0 0 4px rgba(52, 211, 153, 0.08), 0 0 15px rgba(52, 211, 153, 1);
+        box-shadow: 0 0 0 4px rgba(var(--dot-rgb), 0.08), 0 0 15px rgba(var(--dot-rgb), 1);
       }
     }
 
@@ -1081,14 +1088,22 @@ function formatDateTime(date) {
 }
 
 function getProjectStatus(folder) {
-  const audioReady = Boolean(AUDIO_BY_FOLDER[folder] && AUDIO_BY_FOLDER[folder].url);
+  const checks = [
+    { key: 'audio', label: 'audio', ready: Boolean(AUDIO_BY_FOLDER[folder] && AUDIO_BY_FOLDER[folder].url) },
+    { key: 'narasi', label: 'narasi', ready: Boolean(NARRATION_BY_FOLDER[folder] && NARRATION_BY_FOLDER[folder].text) },
+    { key: 'caption', label: 'caption', ready: Boolean(CAPTION_BY_FOLDER[folder] && CAPTION_BY_FOLDER[folder].text) },
+  ];
+  const missing = checks.filter((c) => !c.ready).map((c) => c.label);
+  const score = checks.length - missing.length;
 
   return {
-    complete: audioReady,
-    missing: audioReady ? [] : ['audio'],
-    description: audioReady
-      ? 'Project lengkap: audio sudah diupload'
-      : 'Project belum lengkap: audio belum diupload'
+    score,
+    total: checks.length,
+    complete: score === checks.length,
+    missing,
+    description: score === checks.length
+      ? 'Project lengkap 3/3: audio, narasi, caption sudah ada'
+      : `Project ${score}/3: ${missing.join(', ')} belum ada`
   };
 }
 
@@ -1251,8 +1266,10 @@ function renderFolders() {
     <span class="tag">${totalImages} gambar</span>
     ${totalVideos ? `<span class="tag">${totalVideos} video</span>` : ''}
     <span class="tag">Urut: terbaru</span>
-    <span class="tag"><span class="status-dot complete" aria-hidden="true"></span>Lengkap</span>
-    <span class="tag"><span class="status-dot" aria-hidden="true"></span>Belum lengkap</span>
+    <span class="tag"><span class="status-dot level-3" aria-hidden="true"></span>3/3</span>
+    <span class="tag"><span class="status-dot level-2" aria-hidden="true"></span>2/3</span>
+    <span class="tag"><span class="status-dot level-1" aria-hidden="true"></span>1/3</span>
+    <span class="tag"><span class="status-dot level-0" aria-hidden="true"></span>0/3</span>
   `;
 
   if (!folders.length) {
@@ -1266,7 +1283,7 @@ function renderFolders() {
     el.type = 'button';
     el.className = 'card';
     const status = getProjectStatus(folder);
-    el.setAttribute('aria-label', `Buka panel ${folder} (${status.complete ? 'lengkap' : 'belum lengkap'})`);
+    el.setAttribute('aria-label', `Buka panel ${folder} (${status.score}/${status.total} lengkap)`);
 
     const chips = [];
     if (videos.length) {
@@ -1294,7 +1311,7 @@ function renderFolders() {
       </div>
       <h3 class="card-title">${escapeHtml(folder)}</h3>
       <div class="card-date" title="${escapeHtml(latest ? formatDateTime(latest) : 'Tanggal tidak tersedia')}">
-        <span class="dot${status.complete ? ' complete' : ''}" title="${escapeHtml(status.description)}" aria-hidden="true"></span>
+        <span class="dot level-${status.score}" title="${escapeHtml(status.description)}" aria-hidden="true"></span>
         <span>${escapeHtml(dateLabel)}</span>
       </div>
       ${chips.length ? `<div class="chips">${chips.join('')}</div>` : ''}
