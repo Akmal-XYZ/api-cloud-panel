@@ -154,31 +154,6 @@
       transform: scale(0.97);
     }
 
-    /* ================= SUMMARY ================= */
-    .summary {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 14px;
-      color: var(--muted);
-      font-size: 13px;
-    }
-
-    .tag {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 5px 10px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid var(--border);
-      color: var(--soft);
-      font-size: 12px;
-      font-weight: 600;
-      white-space: nowrap;
-    }
-
     /* ================= FOLDER GRID ================= */
     .folders {
       display: grid;
@@ -299,29 +274,6 @@
     }
 
     .card-date .dot.level-3 {
-      --dot-rgb: 52, 211, 153;
-    }
-
-    .status-dot {
-      --dot-rgb: 248, 113, 113;
-      display: inline-block;
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: rgb(var(--dot-rgb));
-      box-shadow: 0 0 7px rgba(var(--dot-rgb), 0.95);
-      flex: 0 0 auto;
-    }
-
-    .status-dot.level-1 {
-      --dot-rgb: 251, 146, 60;
-    }
-
-    .status-dot.level-2 {
-      --dot-rgb: 250, 204, 21;
-    }
-
-    .status-dot.level-3 {
       --dot-rgb: 52, 211, 153;
     }
 
@@ -936,7 +888,6 @@
 
   <main>
     <section id="foldersView">
-      <div class="summary" id="summary"></div>
       <div class="folders" id="folders"></div>
       <div class="empty" id="foldersEmpty" hidden>Tidak ada panel.</div>
     </section>
@@ -1206,7 +1157,6 @@ fetch('/api/captions')
 function renderFolders() {
   const folderDiv = document.getElementById('folders');
   const emptyEl = document.getElementById('foldersEmpty');
-  const summaryEl = document.getElementById('summary');
   const foldersView = document.getElementById('foldersView');
   const folderView = document.getElementById('folderView');
   const backBtn = document.getElementById('backBtn');
@@ -1227,13 +1177,11 @@ function renderFolders() {
   emptyEl.hidden = true;
 
   if (!IMAGES_LOADED) {
-    summaryEl.innerHTML = '<span class="tag">Memuat panel…</span>';
     renderSkeletons(folderDiv, 6);
     return;
   }
 
   if (IMAGES_ERROR) {
-    summaryEl.innerHTML = '';
     emptyEl.textContent = `Gagal memuat data: ${IMAGES_ERROR}`;
     emptyEl.hidden = false;
     return;
@@ -1258,19 +1206,6 @@ function renderFolders() {
     if (b.ts !== a.ts) return b.ts - a.ts;
     return a.folder.localeCompare(b.folder, undefined, { numeric: true, sensitivity: 'base' });
   });
-
-  const totalImages = folders.reduce((sum, item) => sum + item.items.length, 0);
-  const totalVideos = folders.reduce((sum, item) => sum + item.videos.length, 0);
-  summaryEl.innerHTML = `
-    <span class="tag">${folders.length} panel</span>
-    <span class="tag">${totalImages} gambar</span>
-    ${totalVideos ? `<span class="tag">${totalVideos} video</span>` : ''}
-    <span class="tag">Urut: terbaru</span>
-    <span class="tag"><span class="status-dot level-3" aria-hidden="true"></span>3/3</span>
-    <span class="tag"><span class="status-dot level-2" aria-hidden="true"></span>2/3</span>
-    <span class="tag"><span class="status-dot level-1" aria-hidden="true"></span>1/3</span>
-    <span class="tag"><span class="status-dot level-0" aria-hidden="true"></span>0/3</span>
-  `;
 
   if (!folders.length) {
     emptyEl.textContent = 'Belum ada panel media.';
