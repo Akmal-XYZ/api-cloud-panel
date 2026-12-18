@@ -679,6 +679,44 @@
       background: #b91c1c;
     }
 
+    .iconBtn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 42px;
+      min-height: 42px;
+      padding: 0;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #334155;
+      color: #e2e8f0;
+      cursor: pointer;
+      transition: filter 0.2s, transform 0.2s, background 0.2s;
+    }
+
+    .iconBtn svg {
+      width: 18px;
+      height: 18px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.9;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .iconBtn:hover {
+      filter: brightness(1.15);
+    }
+
+    .iconBtn:active {
+      transform: scale(0.95);
+    }
+
+    .iconBtn:focus-visible {
+      outline: 2px solid var(--accent-soft);
+      outline-offset: 2px;
+    }
+
     .audioStatus {
       min-height: 17px;
       color: #93c5fd;
@@ -940,6 +978,12 @@
 
           <div class="narrationActions">
             <button class="actionBtn secondary" id="editNarrationBtn" type="button" onclick="startNarrationEdit()">Edit / Isi Narasi</button>
+            <button class="iconBtn" id="copyNarrationBtn" type="button" title="Copy narasi" aria-label="Copy narasi" onclick="copyFolderText('narration')">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <rect x="9" y="9" width="11" height="11" rx="2.5"></rect>
+                <path d="M6.5 15H5.5A2.5 2.5 0 0 1 3 12.5v-7A2.5 2.5 0 0 1 5.5 3h7A2.5 2.5 0 0 1 15 5.5v1"></path>
+              </svg>
+            </button>
           </div>
           <div class="audioStatus" id="narrationStatus"></div>
         </div>
@@ -959,6 +1003,12 @@
 
           <div class="narrationActions">
             <button class="actionBtn secondary" id="editCaptionBtn" type="button" onclick="startCaptionEdit()">Edit / Isi Caption</button>
+            <button class="iconBtn" id="copyCaptionBtn" type="button" title="Copy caption" aria-label="Copy caption" onclick="copyFolderText('caption')">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <rect x="9" y="9" width="11" height="11" rx="2.5"></rect>
+                <path d="M6.5 15H5.5A2.5 2.5 0 0 1 3 12.5v-7A2.5 2.5 0 0 1 5.5 3h7A2.5 2.5 0 0 1 15 5.5v1"></path>
+              </svg>
+            </button>
           </div>
           <div class="audioStatus" id="captionStatus"></div>
         </div>
@@ -1690,6 +1740,54 @@ async function deleteFolderAudio() {
 }
 
 // ======================
+// COPY TEKS NARASI / CAPTION
+// ======================
+async function writeClipboard(text) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch (e) {
+    // lanjut ke fallback
+  }
+
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.top = '-1000px';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  } catch (e) {
+    return false;
+  }
+}
+
+async function copyFolderText(kind) {
+  if (!CURRENT_FOLDER) return;
+
+  const isNarration = kind === 'narration';
+  const item = isNarration ? NARRATION_BY_FOLDER[CURRENT_FOLDER] : CAPTION_BY_FOLDER[CURRENT_FOLDER];
+  const raw = item && typeof item.text === 'string' ? item.text : '';
+  const text = isNarration ? sanitizeNarrationText(raw) : raw;
+  const statusEl = document.getElementById(isNarration ? 'narrationStatus' : 'captionStatus');
+
+  if (!text || !text.trim()) {
+    if (statusEl) statusEl.textContent = 'Belum ada teks untuk dicopy.';
+    return;
+  }
+
+  const ok = await writeClipboard(text);
+  if (statusEl) statusEl.textContent = ok ? 'Teks tersalin ke clipboard.' : 'Gagal menyalin teks.';
+}
+
+// ======================
 // RENDER NARRATION (TXT) di level folder
 // ======================
 function renderFolderNarration(folder) {
@@ -1699,6 +1797,7 @@ function renderFolderNarration(folder) {
   const narrationInput = document.getElementById('narrationInput');
   const narrationStatus = document.getElementById('narrationStatus');
   const editBtn = document.getElementById('editNarrationBtn');
+  const copyBtn = document.getElementById('copyNarrationBtn');
 
   if (!folderNarrationTarget || !narrationView || !narrationEdit || !narrationInput) return;
 
@@ -1713,6 +1812,7 @@ function renderFolderNarration(folder) {
   narrationEdit.hidden = true;
   narrationView.hidden = false;
   if (editBtn) editBtn.hidden = false;
+  if (copyBtn) copyBtn.hidden = false;
 
   narrationInput.value = text;
   narrationView.textContent = text ? text : '(Belum ada narasi)';
@@ -1728,6 +1828,7 @@ function renderFolderCaption(folder) {
   const captionInput = document.getElementById('captionInput');
   const captionStatus = document.getElementById('captionStatus');
   const editBtn = document.getElementById('editCaptionBtn');
+  const copyBtn = document.getElementById('copyCaptionBtn');
 
   if (!folderCaptionTarget || !captionView || !captionEdit || !captionInput) return;
 
@@ -1740,6 +1841,7 @@ function renderFolderCaption(folder) {
   captionEdit.hidden = true;
   captionView.hidden = false;
   if (editBtn) editBtn.hidden = false;
+  if (copyBtn) copyBtn.hidden = false;
 
   captionInput.value = text;
   captionView.textContent = text ? text : '(Belum ada caption)';
@@ -1756,6 +1858,7 @@ function startNarrationEdit() {
   const narrationInput = document.getElementById('narrationInput');
   const narrationStatus = document.getElementById('narrationStatus');
   const editBtn = document.getElementById('editNarrationBtn');
+  const copyBtn = document.getElementById('copyNarrationBtn');
 
   const item = NARRATION_BY_FOLDER[CURRENT_FOLDER];
   const text = item && typeof item.text === 'string' ? item.text : '';
@@ -1763,6 +1866,7 @@ function startNarrationEdit() {
   narrationView.hidden = true;
   narrationEdit.hidden = false;
   if (editBtn) editBtn.hidden = true;
+  if (copyBtn) copyBtn.hidden = true;
   narrationInput.value = sanitizeNarrationText(text);
   narrationStatus.textContent = '';
   narrationInput.focus();
@@ -1781,6 +1885,7 @@ function startCaptionEdit() {
   const captionInput = document.getElementById('captionInput');
   const captionStatus = document.getElementById('captionStatus');
   const editBtn = document.getElementById('editCaptionBtn');
+  const copyBtn = document.getElementById('copyCaptionBtn');
 
   const item = CAPTION_BY_FOLDER[CURRENT_FOLDER];
   const text = item && typeof item.text === 'string' ? item.text : '';
@@ -1788,6 +1893,7 @@ function startCaptionEdit() {
   captionView.hidden = true;
   captionEdit.hidden = false;
   if (editBtn) editBtn.hidden = true;
+  if (copyBtn) copyBtn.hidden = true;
   captionInput.value = text;
   captionStatus.textContent = '';
   captionInput.focus();
