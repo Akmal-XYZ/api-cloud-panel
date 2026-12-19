@@ -717,6 +717,13 @@
       outline-offset: 2px;
     }
 
+    .audioPreviewLabel {
+      color: var(--soft);
+      font-size: 12px;
+      line-height: 1.4;
+      word-break: break-word;
+    }
+
     .audioStatus {
       min-height: 17px;
       color: #93c5fd;
@@ -956,6 +963,8 @@
           <h4 id="folderAudioTarget">Audio: -</h4>
           <audio id="folderAudioPlayer" controls hidden></audio>
           <input id="folderAudioInput" type="file" accept="audio/mpeg,audio/mp3,audio/*" />
+          <div class="audioPreviewLabel" id="folderAudioPreviewLabel" hidden></div>
+          <audio id="folderAudioPreview" controls hidden></audio>
           <div class="audioStatus" id="folderAudioStatus"></div>
           <div class="narrationActions">
             <button class="actionBtn" id="uploadAudioBtn" type="button" onclick="uploadFolderAudio()">Upload Audio</button>
@@ -1676,6 +1685,57 @@ document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && CURRENT) closeOverlay();
 });
 
+// Preview audio lokal sebelum diupload (pakai object URL dari file yang dipilih).
+let pendingAudioPreviewUrl = null;
+
+function clearPendingAudioPreview() {
+  const preview = document.getElementById('folderAudioPreview');
+  const label = document.getElementById('folderAudioPreviewLabel');
+
+  if (pendingAudioPreviewUrl) {
+    URL.revokeObjectURL(pendingAudioPreviewUrl);
+    pendingAudioPreviewUrl = null;
+  }
+
+  if (preview) {
+    try {
+      preview.pause();
+    } catch (e) {}
+    preview.removeAttribute('src');
+    try {
+      preview.load();
+    } catch (e) {}
+    preview.hidden = true;
+  }
+
+  if (label) {
+    label.textContent = '';
+    label.hidden = true;
+  }
+}
+
+function showPendingAudioPreview(file) {
+  clearPendingAudioPreview();
+  if (!file) return;
+
+  pendingAudioPreviewUrl = URL.createObjectURL(file);
+
+  const preview = document.getElementById('folderAudioPreview');
+  const label = document.getElementById('folderAudioPreviewLabel');
+
+  if (preview) {
+    preview.src = pendingAudioPreviewUrl;
+    preview.hidden = false;
+  }
+
+  if (label) {
+    const mb = (file.size || 0) / (1024 * 1024);
+    const sizeText = mb >= 1 ? `${mb.toFixed(1)} MB` : `${Math.max(1, Math.round((file.size || 0) / 1024))} KB`;
+    label.textContent = `Preview sebelum upload: ${file.name} (${sizeText})`;
+    label.hidden = false;
+  }
+}
+
 // Render audio player + upload control di halaman folder.
 // public_id audio = nama folder (mis. folder "halo" => "halo.mp3").
 function renderFolderAudio(folder) {
@@ -1692,6 +1752,7 @@ function renderFolderAudio(folder) {
 
   // Reset UI
   if (folderAudioInput) folderAudioInput.value = '';
+  clearPendingAudioPreview();
   folderAudioStatus.textContent = '';
 
   const audio = AUDIO_BY_FOLDER[folder];
@@ -2081,6 +2142,10 @@ async function uploadFolderAudio() {
     audioPreview.hidden = false;
     audioStatus.textContent = 'Upload sukses.';
 
+    // File sudah terupload => matikan preview lokal dan kosongkan input.
+    clearPendingAudioPreview();
+    audioInput.value = '';
+
     // Update cache biar kalau buka folder lagi, langsung kebaca.
     AUDIO_BY_FOLDER[CURRENT_FOLDER] = { url: data.result.secure_url };
   } catch (err) {
@@ -2090,6 +2155,18 @@ async function uploadFolderAudio() {
   } finally {
     if (uploadBtn) uploadBtn.disabled = false;
   }
+}
+
+// Preview audio begitu file dipilih (sebelum upload).
+const folderAudioInputEl = document.getElementById('folderAudioInput');
+if (folderAudioInputEl) {
+  folderAudioInputEl.addEventListener('change', () => {
+    const file = folderAudioInputEl.files && folderAudioInputEl.files[0];
+    const audioStatus = document.getElementById('folderAudioStatus');
+    if (audioStatus) audioStatus.textContent = '';
+    if (file) showPendingAudioPreview(file);
+    else clearPendingAudioPreview();
+  });
 }
 
 // ======================
