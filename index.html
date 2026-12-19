@@ -453,6 +453,17 @@
       border-color: rgba(239, 68, 68, 0.65);
     }
 
+    .folderAction.add {
+      background: rgba(99, 102, 241, 0.16);
+      border-color: rgba(129, 140, 248, 0.42);
+      color: #c7d2fe;
+    }
+
+    .folderAction.add:hover {
+      background: rgba(99, 102, 241, 0.26);
+      border-color: rgba(129, 140, 248, 0.7);
+    }
+
     .folder-status {
       min-height: 17px;
       margin: -6px 0 12px;
@@ -944,6 +955,14 @@
           <div class="folder-meta" id="folderMeta"></div>
         </div>
         <div class="folder-actions">
+          <button class="folderAction add" id="addPhotoBtn" type="button" onclick="openAddMedia('image')">
+            <span class="icon" aria-hidden="true">🖼</span>
+            <span>Tambah Foto</span>
+          </button>
+          <button class="folderAction add" id="addVideoBtn" type="button" onclick="openAddMedia('video')">
+            <span class="icon" aria-hidden="true">🎬</span>
+            <span>Tambah Video</span>
+          </button>
           <button class="folderAction download" id="downloadFolderBtn" type="button" onclick="downloadFolder()">
             <span class="icon" aria-hidden="true">⬇</span>
             <span>Unduh Folder</span>
@@ -955,6 +974,9 @@
         </div>
       </div>
       <div class="folder-status" id="folderStatus" role="status" aria-live="polite"></div>
+
+      <input type="file" id="addPhotoInput" accept="image/*" multiple hidden />
+      <input type="file" id="addVideoInput" accept="video/*" multiple hidden />
 
       <div class="images" id="images"></div>
 
@@ -2166,6 +2188,158 @@ if (folderAudioInputEl) {
     if (audioStatus) audioStatus.textContent = '';
     if (file) showPendingAudioPreview(file);
     else clearPendingAudioPreview();
+  });
+}
+
+// ======================
+// TAMBAH MEDIA (FOTO / VIDEO) KE PROJECT
+// Upload langsung ke Cloudinary (unsigned) supaya video besar tidak kena limit server.
+// ======================
+const PANEL_CLOUD_NAME = 'dzbpzdqao';
+const PANEL_UPLOAD_PRESET = 'akmal_pending_9x7';
+let addingMedia = false;
+
+function escapeRegExpText(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function nextImagePublicId(folder) {
+  const pattern = new RegExp(`^${escapeRegExpText(folder)}-(\\d+)(?:\\.[a-z0-9]+)?$`, 'i');
+  let max = 0;
+  (DATA[folder] || []).forEach((img) => {
+    const m = String((img && img.name) || '').match(pattern);
+    if (m) max = Math.max(max, Number(m[1]));
+  });
+  return `${folder}-${max + 1}`;
+}
+
+function nextVideoPublicId(folder) {
+  const pattern = new RegExp(`^${escapeRegExpText(folder)}-video(?:-(\\d+))?(?:\\.[a-z0-9]+)?$`, 'i');
+  let max = 0;
+  (VIDEO_BY_FOLDER[folder] || []).forEach((video) => {
+    const m = String((video && video.name) || '').match(pattern);
+    if (m) max = Math.max(max, Number(m[1] || 1));
+  });
+  return `${folder}-video-${max + 1}`;
+}
+
+function openAddMedia(kind) {
+  if (!CURRENT_FOLDER) return;
+  const input = document.getElementById(kind === 'video' ? 'addVideoInput' : 'addPhotoInput');
+  if (!input) return;
+  input.value = '';
+  input.click();
+}
+
+function uploadToCloudinary(kind, file, publicId, onProgress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    const endpoint = kind === 'video' ? 'video' : 'image';
+    xhr.open('POST', `https://api.cloudinary.com/v1_1/${PANEL_CLOUD_NAME}/${endpoint}/upload`, true);
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) onProgress(event.loaded / event.total);
+    };
+
+    xhr.onload = () => {
+      let json = null;
+      try {
+        json = JSON.parse(xhr.responseText);
+      } catch (e) {}
+
+      if (xhr.status >= 200 && xhr.status < 300 && json) return resolve(json);
+      const msg = json && json.error && json.error.message ? json.error.message : `Upload gagal (${xhr.status})`;
+      reject(new Error(msg));
+    };
+
+    xhr.onerror = () => reject(new Error('Koneksi terputus saat upload'));
+    xhr.onabort = () => reject(new Error('Upload dibatalkan'));
+
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('upload_preset', PANEL_UPLOAD_PRESET);
+    formData.append('public_id', publicId);
+    xhr.send(formData);
+  });
+}
+
+async function handleAddedMedia(kind, files) {
+  if (!CURRENT_FOLDER || addingMedia) return;
+
+  const list = Array.from(files || []);
+  if (!list.length) return;
+
+  const folder = CURRENT_FOLDER;
+  const isVideo = kind === 'video';
+  const label = isVideo ? 'video' : 'foto';
+  const statusEl = document.getElementById('folderStatus');
+  const addPhotoBtn = document.getElementById('addPhotoBtn');
+  const addVideoBtn = document.getElementById('addVideoBtn');
+
+  addingMedia = true;
+  if (addPhotoBtn) addPhotoBtn.disabled = true;
+  if (addVideoBtn) addVideoBtn.disabled = true;
+
+  let added = 0;
+  try {
+    for (let i = 0; i < list.length; i++) {
+      const file = list[i];
+      const publicId = isVideo ? nextVideoPublicId(folder) : nextImagePublicId(folder);
+
+      if (statusEl) statusEl.textContent = `Mengupload ${label} ${i + 1}/${list.length}: ${file.name}`;
+
+      const result = await uploadToCloudinary(kind, file, publicId, (ratio) => {
+        if (statusEl) {
+          statusEl.textContent = `Mengupload ${label} ${i + 1}/${list.length}: ${file.name} (${Math.round(ratio * 100)}%)`;
+        }
+      });
+
+      const entry = {
+        url: result.secure_url,
+        name: result.public_id,
+        created_at: result.created_at || new Date().toISOString(),
+      };
+
+      if (isVideo) {
+        entry.format = result.format || '';
+        entry.bytes = result.bytes || 0;
+        if (!VIDEO_BY_FOLDER[folder]) VIDEO_BY_FOLDER[folder] = [];
+        VIDEO_BY_FOLDER[folder].push(entry);
+      } else {
+        if (!DATA[folder]) DATA[folder] = [];
+        DATA[folder].push(entry);
+      }
+
+      added += 1;
+    }
+  } catch (err) {
+    console.error(err);
+    if (statusEl) statusEl.textContent = '';
+    alert(`Gagal upload ${label}: ${err && err.message ? err.message : 'coba lagi'}`);
+  } finally {
+    addingMedia = false;
+    if (addPhotoBtn) addPhotoBtn.disabled = false;
+    if (addVideoBtn) addVideoBtn.disabled = false;
+
+    if (added > 0 && CURRENT_FOLDER === folder) {
+      showImages(folder);
+      const statusNow = document.getElementById('folderStatus');
+      if (statusNow) statusNow.textContent = `${added} ${label} ditambahkan.`;
+    }
+  }
+}
+
+const addPhotoInputEl = document.getElementById('addPhotoInput');
+if (addPhotoInputEl) {
+  addPhotoInputEl.addEventListener('change', () => {
+    handleAddedMedia('image', addPhotoInputEl.files);
+  });
+}
+
+const addVideoInputEl = document.getElementById('addVideoInput');
+if (addVideoInputEl) {
+  addVideoInputEl.addEventListener('change', () => {
+    handleAddedMedia('video', addVideoInputEl.files);
   });
 }
 
