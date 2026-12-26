@@ -68,14 +68,6 @@ function pendingFolderOf(file) {
   return '';
 }
 
-function pendingTokenOf(file) {
-  const publicId = String((file && file.public_id) || '');
-  if (!/\.pending$/i.test(publicId)) return '';
-  const base = publicId.slice(0, -'.pending'.length);
-  const dot = base.indexOf('.');
-  return dot === -1 ? '' : base.slice(dot + 1);
-}
-
 function extractPendingFolders(rawResources) {
   const pending = new Set();
   (rawResources || []).forEach((file) => {
@@ -186,6 +178,56 @@ async function destroyTargets(targets) {
   }
 
   return { deleted, failed };
+}
+
+function pendingMarkerId(folder, token) {
+  return `${folder}.${token}.pending`;
+}
+
+function isNotFoundError(err) {
+  const code = err && (err.http_code || err.statusCode || (err.error && err.error.http_code));
+  if (Number(code) === 404) return true;
+  const msg = String((err && err.message) || '');
+  return /not found|\b404\b/i.test(msg);
+}
+
+async function resourceExists(publicId, resourceType) {
+  try {
+    await cloudinary.api.resource(publicId, {
+      resource_type: resourceType,
+      type: 'upload',
+    });
+    return true;
+  } catch (err) {
+    if (isNotFoundError(err)) return false;
+    throw err;
+  }
+}
+
+function normalizeExpectedFiles(body) {
+  const toItem = (item) => {
+    if (!item) return null;
+    if (typeof item === 'string') item = { public_id: item };
+    const publicId = String(item.public_id || '').trim();
+    if (!publicId) return null;
+
+    let resourceType = String(item.resource_type || '').toLowerCase();
+    if (resourceType !== 'image' && resourceType !== 'video') {
+      resourceType = /\.(jpe?g|png|webp|gif|avif)$/i.test(publicId) ? 'image' : 'video';
+    }
+
+    return { public_id: publicId, resource_type: resourceType };
+  };
+
+  if (body && Array.isArray(body.expectedFiles)) {
+    return body.expectedFiles.map(toItem).filter(Boolean);
+  }
+
+  if (body && Array.isArray(body.expectedPublicIds)) {
+    return body.expectedPublicIds.map(toItem).filter(Boolean);
+  }
+
+  return [];
 }
 
 function uploadPendingMarker(folder, token) {
@@ -587,7 +629,6 @@ app.post('/api/projects/commit', async (req, res) => {
   try {
     const folder = normalizeFolder(req.body && req.body.folder);
     const token = String((req.body && req.body.token) || '');
-    const expectedRaw = req.body && req.body.expectedPublicIds;
 
     if (!folder || !token) {
       return res.status(400).json({
@@ -596,33 +637,31 @@ app.post('/api/projects/commit', async (req, res) => {
       });
     }
 
-    if (!Array.isArray(expectedRaw) || expectedRaw.length === 0) {
+    const expected = normalizeExpectedFiles(req.body);
+    if (expected.length === 0) {
       return res.status(400).json({
         success: false,
-        error: 'expectedPublicIds wajib diisi',
+        error: 'Daftar file upload wajib diisi',
       });
     }
 
-    const expected = expectedRaw.map((id) => String(id));
-    const project = await fetchProjectResources(folder);
-    const markerTarget = project.marker
-      ? { public_id: project.marker.public_id, resource_type: 'raw' }
-      : null;
+    const markerId = pendingMarkerId(folder, token);
 
-    const existingIds = new Set([...project.images, ...project.videos]);
-    const missing = expected.filter((id) => !existingIds.has(id));
+    // Cek langsung ke Admin API (bukan search) supaya tidak kena delay index
+    // Cloudinary saat upload file kecil selesai sangat cepat.
+    const [markerExists, checks] = await Promise.all([
+      resourceExists(markerId, 'raw'),
+      Promise.all(
+        expected.map(async (file) => ({
+          ...file,
+          exists: await resourceExists(file.public_id, file.resource_type),
+        }))
+      ),
+    ]);
 
-    if (markerTarget) {
-      const markerToken = pendingTokenOf(project.marker.file);
+    const missing = checks.filter((file) => !file.exists).map((file) => file.public_id);
 
-      if (!markerToken || markerToken !== token) {
-        return res.status(409).json({
-          success: false,
-          code: 'UPLOAD_SESSION_MISMATCH',
-          error: 'Sesi upload sudah tidak aktif atau diganti.',
-        });
-      }
-
+    if (markerExists) {
       if (missing.length > 0) {
         return res.status(409).json({
           success: false,
@@ -632,13 +671,32 @@ app.post('/api/projects/commit', async (req, res) => {
         });
       }
 
-      const delMarker = await destroyTargets([markerTarget]);
+      const delMarker = await destroyTargets([{ public_id: markerId, resource_type: 'raw' }]);
       if (delMarker.failed.length > 0) {
         return res.status(500).json({
           success: false,
           error: 'Gagal finalisasi project',
           failed: delMarker.failed,
         });
+      }
+
+      // Bersihkan marker pending lain untuk folder ini (sisa sesi lama) bila ada.
+      try {
+        const project = await fetchProjectResources(folder);
+        const otherMarkers = project.raws
+          .filter(
+            (item) =>
+              isPendingMarker(item.file) &&
+              pendingFolderOf(item.file) === folder &&
+              item.public_id !== markerId
+          )
+          .map((item) => ({ public_id: item.public_id, resource_type: 'raw' }));
+
+        if (otherMarkers.length > 0) {
+          await destroyTargets(otherMarkers);
+        }
+      } catch (e) {
+        // tidak fatal untuk commit utama
       }
 
       return res.json({
@@ -650,7 +708,7 @@ app.post('/api/projects/commit', async (req, res) => {
 
     // Marker sudah hilang. Kalau semua file lengkap ada, anggap sudah commit
     // (aman untuk retry request commit yang responsnya terputus).
-    if (missing.length === 0 && existingIds.size > 0) {
+    if (missing.length === 0) {
       return res.json({
         success: true,
         committed: true,
@@ -688,13 +746,12 @@ app.post('/api/projects/rollback', async (req, res) => {
       });
     }
 
-    const project = await fetchProjectResources(folder);
-    const markerTarget = project.marker
-      ? { public_id: project.marker.public_id, resource_type: 'raw' }
-      : null;
+    const expected = normalizeExpectedFiles(req.body);
+    const markerId = pendingMarkerId(folder, token);
+    const markerExists = await resourceExists(markerId, 'raw');
 
     // Tidak ada marker => sudah pernah di-rollback atau sudah commit sukses.
-    if (!markerTarget) {
+    if (!markerExists) {
       return res.json({
         success: true,
         rolledBack: false,
@@ -704,20 +761,24 @@ app.post('/api/projects/rollback', async (req, res) => {
       });
     }
 
-    const markerToken = pendingTokenOf(project.marker.file);
-    if (!markerToken || markerToken !== token) {
-      return res.status(409).json({
-        success: false,
-        code: 'UPLOAD_SESSION_MISMATCH',
-        error: 'Sesi upload sudah diganti oleh upload lain.',
-      });
-    }
+    const project = await fetchProjectResources(folder);
+    const targets = [];
+    const seen = new Set();
 
-    const fileTargets = project.targets.filter(
-      (t) => !(t.resource_type === 'raw' && t.public_id === markerTarget.public_id)
-    );
+    const addTarget = (publicId, resourceType) => {
+      if (!publicId) return;
+      // Marker pending dihapus paling akhir setelah semua file berhasil dihapus.
+      if (resourceType === 'raw' && /\.pending$/i.test(publicId)) return;
+      const key = `${resourceType}:${publicId}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      targets.push({ public_id: publicId, resource_type: resourceType });
+    };
 
-    const delFiles = await destroyTargets(fileTargets);
+    project.targets.forEach((target) => addTarget(target.public_id, target.resource_type));
+    expected.forEach((file) => addTarget(file.public_id, file.resource_type));
+
+    const delFiles = await destroyTargets(targets);
     if (delFiles.failed.length > 0) {
       // Marker sengaja belum dihapus supaya sisa file tetap tersembunyi.
       return res.status(500).json({
@@ -728,6 +789,7 @@ app.post('/api/projects/rollback', async (req, res) => {
       });
     }
 
+    const markerTarget = { public_id: markerId, resource_type: 'raw' };
     const delMarker = await destroyTargets([markerTarget]);
     if (delMarker.failed.length > 0) {
       return res.status(500).json({
@@ -741,7 +803,7 @@ app.post('/api/projects/rollback', async (req, res) => {
       success: true,
       rolledBack: true,
       deleted: delFiles.deleted.length,
-      total: fileTargets.length,
+      total: targets.length,
     });
   } catch (err) {
     console.error('ROLLBACK PROJECT ERROR:', err);
