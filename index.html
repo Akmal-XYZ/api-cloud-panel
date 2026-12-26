@@ -95,6 +95,32 @@
       align-items: center;
       gap: 12px;
       min-width: 0;
+      padding: 0;
+      border: none;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+      border-radius: 12px;
+      transition: opacity 0.2s, transform 0.2s;
+    }
+
+    .brand:hover {
+      opacity: 0.88;
+    }
+
+    .brand:active {
+      transform: scale(0.98);
+    }
+
+    .brand:focus-visible {
+      outline: 2px solid var(--accent-soft);
+      outline-offset: 4px;
+    }
+
+    .brand.copied {
+      opacity: 0.88;
     }
 
     .brand-icon {
@@ -579,6 +605,23 @@
       line-height: 1.4;
     }
 
+    .narrationHeader {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .narrationHeader .narrationTitle {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+
+    .narrationHeader .iconBtn {
+      flex: 0 0 auto;
+    }
+
     .folderSection audio {
       width: 100%;
       max-width: 100%;
@@ -932,11 +975,11 @@
 <div class="app">
 
   <header class="topbar">
-    <div class="brand">
+    <div class="brand" id="brandCopyBtn" role="button" tabindex="0" title="Klik untuk copy link upload (https://upload-sea.vercel.app)" aria-label="Copy link upload ke clipboard">
       <div class="brand-icon" aria-hidden="true">☁️</div>
       <div class="brand-text">
         <h1 id="pageTitle">Cloud Panel</h1>
-        <p id="pageSubtitle">Kelola gambar, audio, narasi &amp; caption</p>
+        <p id="pageSubtitle" aria-live="polite">Kelola gambar, audio, narasi &amp; caption</p>
       </div>
     </div>
     <button class="back" id="backBtn" type="button" onclick="backToFolders()" hidden>← Kembali</button>
@@ -1020,7 +1063,15 @@
         </div>
 
         <div class="folderSection">
-          <div class="narrationTitle" id="folderCaptionTarget">Caption: -</div>
+          <div class="narrationHeader">
+            <div class="narrationTitle" id="folderCaptionTarget">Caption: -</div>
+            <button class="iconBtn" id="copyCaptionBtn" type="button" title="Copy caption" aria-label="Copy caption" onclick="copyFolderText('caption')">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <rect x="9" y="9" width="11" height="11" rx="2.5"></rect>
+                <path d="M6.5 15H5.5A2.5 2.5 0 0 1 3 12.5v-7A2.5 2.5 0 0 1 5.5 3h7A2.5 2.5 0 0 1 15 5.5v1"></path>
+              </svg>
+            </button>
+          </div>
 
           <div class="narrationView" id="captionView"></div>
 
@@ -1034,12 +1085,6 @@
 
           <div class="narrationActions">
             <button class="actionBtn secondary" id="editCaptionBtn" type="button" onclick="startCaptionEdit()">Edit / Isi Caption</button>
-            <button class="iconBtn" id="copyCaptionBtn" type="button" title="Copy caption" aria-label="Copy caption" onclick="copyFolderText('caption')">
-              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <rect x="9" y="9" width="11" height="11" rx="2.5"></rect>
-                <path d="M6.5 15H5.5A2.5 2.5 0 0 1 3 12.5v-7A2.5 2.5 0 0 1 5.5 3h7A2.5 2.5 0 0 1 15 5.5v1"></path>
-              </svg>
-            </button>
           </div>
           <div class="audioStatus" id="captionStatus"></div>
         </div>
@@ -1869,6 +1914,48 @@ async function copyFolderText(kind) {
   const ok = await writeClipboard(text);
   if (statusEl) statusEl.textContent = ok ? 'Teks tersalin ke clipboard.' : 'Gagal menyalin teks.';
 }
+
+// ======================
+// COPY LINK UPLOAD (klik logo Cloud Panel)
+// ======================
+const UPLOAD_LINK = 'https://upload-sea.vercel.app';
+const PAGE_SUBTITLE_DEFAULT = 'Kelola gambar, audio, narasi & caption';
+let brandCopyTimer = null;
+
+async function copyUploadLink() {
+  const subtitleEl = document.getElementById('pageSubtitle');
+  const brandEl = document.getElementById('brandCopyBtn');
+
+  // Langsung salin dalam gesture klik (sebelum await apa pun).
+  const copyPromise = writeClipboard(UPLOAD_LINK);
+  const ok = await copyPromise;
+
+  if (brandEl) brandEl.classList.toggle('copied', ok);
+  if (subtitleEl) {
+    subtitleEl.textContent = ok
+      ? `Link upload tersalin ✓ (${UPLOAD_LINK})`
+      : 'Gagal menyalin link upload.';
+  }
+
+  if (brandCopyTimer) clearTimeout(brandCopyTimer);
+  brandCopyTimer = setTimeout(() => {
+    if (brandEl) brandEl.classList.remove('copied');
+    if (subtitleEl) subtitleEl.textContent = PAGE_SUBTITLE_DEFAULT;
+  }, 2200);
+}
+
+(function initBrandCopy() {
+  const brandEl = document.getElementById('brandCopyBtn');
+  if (!brandEl) return;
+
+  brandEl.addEventListener('click', copyUploadLink);
+  brandEl.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      copyUploadLink();
+    }
+  });
+})();
 
 // ======================
 // RENDER NARRATION (TXT) di level folder
