@@ -46,19 +46,34 @@ function isPendingMarker(file) {
 
 function pendingFolderOf(file) {
   const publicId = String((file && file.public_id) || '');
-  if (/\.pending$/i.test(publicId)) return publicId.slice(0, -'.pending'.length);
+  if (/\.pending$/i.test(publicId)) {
+    const base = publicId.slice(0, -'.pending'.length);
+    const dot = base.indexOf('.');
+    // Format: `folder.token.pending` (format lama tanpa token: `folder.pending`).
+    return dot === -1 ? base : base.slice(0, dot);
+  }
   const format = String((file && file.format) || '').toLowerCase();
   if (format === PENDING_FORMAT && publicId) return publicId;
   const secureUrl = String((file && file.secure_url) || '');
   const match = secureUrl.match(/\/([^/?#]+)\.pending(?:[?#]|$)/i);
   if (match) {
     try {
-      return decodeURIComponent(match[1]);
+      const base = decodeURIComponent(match[1]);
+      const dot = base.indexOf('.');
+      return dot === -1 ? base : base.slice(0, dot);
     } catch (e) {
       return match[1];
     }
   }
   return '';
+}
+
+function pendingTokenOf(file) {
+  const publicId = String((file && file.public_id) || '');
+  if (!/\.pending$/i.test(publicId)) return '';
+  const base = publicId.slice(0, -'.pending'.length);
+  const dot = base.indexOf('.');
+  return dot === -1 ? '' : base.slice(dot + 1);
 }
 
 function extractPendingFolders(rawResources) {
@@ -129,7 +144,11 @@ async function fetchProjectResources(folder) {
 
   (rawResult.resources || []).forEach((file) => {
     const publicId = String(file.public_id || '');
-    if (publicId === folder || cleanRawBase(publicId) === folder) {
+    if (
+      publicId === folder ||
+      cleanRawBase(publicId) === folder ||
+      (isPendingMarker(file) && pendingFolderOf(file) === folder)
+    ) {
       raws.push({ public_id: publicId, file });
       addTarget(publicId, 'raw');
     }
@@ -174,7 +193,8 @@ function uploadPendingMarker(folder, token) {
     const stream = cloudinary.uploader.upload_stream(
       {
         resource_type: 'raw',
-        public_id: folder, // => public_id folder.pending
+        // => public_id: `folder.token.pending`
+        public_id: `${folder}.${token}`,
         format: PENDING_FORMAT,
         overwrite: true,
       },
@@ -195,20 +215,6 @@ function uploadPendingMarker(folder, token) {
       )
     );
   });
-}
-
-async function readMarkerToken(markerFile) {
-  const url = markerFile && markerFile.secure_url;
-  if (!url) return null;
-
-  try {
-    const res = await fetch(url, { cache: 'no-store' });
-    if (!res.ok) return null;
-    const data = await res.json();
-    return data && data.token ? String(data.token) : null;
-  } catch (e) {
-    return null;
-  }
 }
 
 // =====================
@@ -607,7 +613,7 @@ app.post('/api/projects/commit', async (req, res) => {
     const missing = expected.filter((id) => !existingIds.has(id));
 
     if (markerTarget) {
-      const markerToken = await readMarkerToken(project.marker);
+      const markerToken = pendingTokenOf(project.marker.file);
 
       if (!markerToken || markerToken !== token) {
         return res.status(409).json({
@@ -698,14 +704,8 @@ app.post('/api/projects/rollback', async (req, res) => {
       });
     }
 
-    const markerToken = await readMarkerToken(project.marker);
-    if (!markerToken) {
-      return res.status(502).json({
-        success: false,
-        error: 'Gagal membaca sesi upload. Coba lagi.',
-      });
-    }
-    if (markerToken !== token) {
+    const markerToken = pendingTokenOf(project.marker.file);
+    if (!markerToken || markerToken !== token) {
       return res.status(409).json({
         success: false,
         code: 'UPLOAD_SESSION_MISMATCH',
@@ -808,7 +808,13 @@ app.delete('/api/delete-project', async (req, res) => {
     (rawResult.resources || []).forEach((file) => {
       const publicId = String(file.public_id || '');
       const base = publicId.replace(/\.(txt|md|pending)$/i, '');
-      if (publicId === folder || base === folder) addTarget(publicId, 'raw');
+      if (
+        publicId === folder ||
+        base === folder ||
+        (isPendingMarker(file) && pendingFolderOf(file) === folder)
+      ) {
+        addTarget(publicId, 'raw');
+      }
     });
 
     if (!targets.length) {
